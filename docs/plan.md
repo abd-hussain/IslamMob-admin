@@ -1,61 +1,62 @@
 # Admin panel: first version
 
-**Panel changes reach nobody** yet: no hosted backend, no app using it.
+**Changes reach nobody yet:** the server has only `/health`; the panel, only its environment check.
 
-## Firebase by hand, while 2.1.0 lives
+## Sign-in (decided)
 
-2.1.0 reads only Firebase (live):
-- `version/android`, `version/ios`: `latestVersion`, `minSupportedVersion`. Three single digits (`2.1.0`), written only once stores show that version. Minimum never above latest or store version.
-- `quran_prints`: never replace a live copy's PDF or page lists, or upload over files. Add a new ID; hide the old.
-- Add only copies that passed review, starting `hidden: true`; after checking your typing, set `false`. `hidden` is `true`/`false`, pages are numbers: one wrong type empties 2.1.0's whole list.
-- Remove, rename or move nothing.
+One admin, you: email and password, made on the Mac (`./scripts.sh create-admin`).
 
-The panel repeats this after saving, publishing or hiding.
+- `POST /v1/admin/login` sends `email`, `password`; `POST /v1/admin/logout` ends it.
+- Bearer token in memory only: reload signs out. Lasts 8 hours.
+- The server checks it on every other admin route.
+- 401: sign in again, input kept. At sign-in: 401 wrong email or password; 429 wait 15 minutes; 503 no account.
 
-## Sign-in and every page
+## Every page
 
-- **Proposed, waits for the founder** (team's decision list shows yes, 28 December): one admin, email and password, made by `./scripts.sh create-admin`.
-- The token expires after 8 hours. A 401 returns to sign-in: "Please sign in again", keeping typed input. Reload signs out.
-- At sign-in: 401 wrong email or password; 429 wait 15 minutes; 503 no account yet.
-- **DEVELOPMENT** or **PRODUCTION** bar, also named in confirmations. Missing setting or `/health` mismatch blocks sign-in. Release builds require `https`.
-- Loading, empty, error (Retry) states; failed saves keep input. Laptop first; Arabic right-to-left.
-- `PUT`, hide and delete take no `revision`: the panel reads again first, and stops if the record changed.
+- Missing or invalid `ENVIRONMENT` or `API`, or a different environment in `/health`, blocks the panel. Confirmations name the environment.
+- Loading, empty, error (Retry) states. Laptop first; Arabic right-to-left.
+- 422: show field names and `msg` only, never `input` or `ctx` (they can repeat a password).
+- **409:** load again. Changed `revision` (settings: `updated_at`) means **stale**: save nothing, look again. Otherwise **forbidden**: show `detail`, don't resend.
+- `PUT`, hide and delete take no `revision`: read first, stop if changed.
 
 ## Page 1: App settings
 
-Per platform: **latest** (suggests updating), **minimum** (forces it).
+`GET /v1/admin/app-settings`; `PUT …/app-settings/{platform}` with `latest_version`, `min_supported_version`, `confirm_min_supported_version`.
 
-- First values: the backend's import from Firebase. If `null`: "Not filled in yet", empty boxes, nothing guessed; no update popup.
-- Three single digits; minimum not above latest. Enter latest only once the store shows it.
+- `null`: "Not filled in yet".
+- Three single digits; minimum not above latest. Enter latest once the store shows it.
 - Saving confirms old → new.
-- A higher or first minimum asks: "Is this version in the store? Everyone below it must update." The founder types it, sent as `confirm_min_supported_version`.
+- A higher or first minimum asks: "Is this version in the store? Everyone below it must update." Only yes sends the confirm field.
 
 ## Page 2: Quran copies
 
-List: name, ID, language, size, state (`draft`, `checked`, `published`, `hidden`), review. Each opens with preview, PDF and pages. Empty: "No Quran copies yet".
+`GET /v1/admin/mushafs`; empty: "No Quran copies yet".
 
-- **Add:** upload preview (jpg, png, webp) and PDF, then save all eight fields: name (≤100), description (≤500), language (`ar`/`en`), both files, surah and juz page lists (pasted JSON), position (1–1000).
-- **ID:** 3–40 of `a-z 0-9 _ -`, starting with letter or digit; refused if listed. Imported IDs stay.
-- **Pages:** keys `quranSorahName1`–`quranSorahName114` and `1`–`30`; whole numbers from 1, never going back.
-- **Edit:** never published: any change except position returns it to draft. Published or hidden: only position (published asks first).
-- **Review:** the Islamic Reviewer checks the whole copy. **Proposed, waits for the founder** (list shows yes, 28 December): the founder records `result` (`passed`/`failed`), date, note (no names), sent with `revision`. Only `passed` makes it checked.
-- Unreviewed imported published copies take one; `failed` hides them, so ask first. Other published copies: none.
-- **Publish:** checked, or hidden with passed review. Confirm: phones will see it.
-- **409 on review or publish** (old `revision`): "This copy has changed", load again, save nothing.
-- **Hide:** confirm; downloads stay on phones. Warn if it is the last published copy.
-- **Delete:** only never-published copies (`draft`, `checked`), after confirmation.
+- **Upload:** `POST /v1/admin/files`, raw PDF, JPEG, PNG or WebP with its `Content-Type`.
+- **Save:** `PUT /v1/admin/mushafs/{id}` with all eight: `name` (1–100), `description` (1–500), `language` (`ar`/`en`), `preview_file`, `pdf_file`, `sorah_to_page_numbers` (`quranSorahName1`–`quranSorahName114`), `juz_to_page_numbers` (`1`–`30`), `position` (1–1000). Pages: whole numbers from 1, never going back.
+- **Imported exception:** unchanged `description: ""` or `preview_file: null` is accepted.
+- **New ID:** 3–40 of `a-z 0-9 _ -`, starting with a letter or digit; refused if listed.
+- **Locks:** never published: an edit, except `position`, removes the review. Published or hidden: only `position`.
+- **Manual page check:** the server can't tell whether a page is right. Before `passed`, check all 114 surah and 30 juz starts in the PDF, counting PDF pages from 1, not printed numbers.
+- **Review** (decided: you record the Islamic Reviewer's whole-copy check): `POST …/{id}/review` with `revision`, `result`, `date`, `note` (no names).
+- **Failed:** a never-published copy stays `draft`; a hidden one can't be republished. An imported published copy without review is hidden at once: ask first, then hide it in Firebase. Other published copies: hide first.
+- **Publish:** `POST …/{id}/publish` with `revision`; confirm.
+- **Hide:** `POST …/{id}/hide`; confirm, say downloads stay on phones, warn if last published.
+- **Delete:** `DELETE …/{id}`, never-published only; confirm.
 
-## Routes (only `/health` is built)
+**Awaiting backend correction:** you decided a wrong downloaded copy is removed and the corrected one required. `api.md` §9 only proposes a warning.
 
-`GET /health`; `POST /v1/admin/login`, `/v1/admin/logout`; `GET /v1/admin/app-settings`, `PUT …/{platform}`; `GET /v1/admin/mushafs`; `PUT`, `DELETE …/mushafs/{id}`; `POST …/{id}/review`, `/publish`, `/hide`; `POST /v1/admin/files`.
+## Firebase by hand, while 2.1.0 is used
 
-Other errors show `detail`.
+- Every release: `version/ios` and `version/android` match the server, once stores show the version.
+- Every Quran copy: Firebase `fieldName` and server `id` are **identical**. Add only reviewed copies, `hidden: true` until your typing is checked. Pages are numbers; `hidden` is `true`/`false`.
+- Remove, rename, move or overwrite nothing. A correction gets a new ID; hide the old.
+- After each Quran change, run the **comparison script** (not built). Differences mean not done.
+
+The panel shows these reminders after each change.
 
 ## Build order
 
-1. Remove the default environment (`environment-change.md`); bar, sign-in.
-2. App settings.
-3. Quran copies.
-4. One command starts it on port 8100.
+1. Sign-in. 2. App settings. 3. Quran copies. 4. One start command, port 8100.
 
-Fake-API widget tests cover these rules. New packages: `http`, `web`.
+Each gets fake-API tests. The backend must let browsers call `/health`.

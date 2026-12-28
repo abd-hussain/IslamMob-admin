@@ -21,4 +21,5 @@ jobs:
       - run: flutter pub get
       - run: flutter analyze
       - run: flutter test
+      - run: flutter test --platform chrome test/server_environment_web_test.dart
       - run: flutter build web --dart-define-from-file=config/dev.json
