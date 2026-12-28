@@ -1,72 +1,74 @@
 # Admin panel: first version
 
-Sign in, update settings, Quran copies. Nothing else.
+**Panel changes reach nobody** until the backend is hosted and a new app uses it. **Version 2.1.0 reads only Firebase**, so the founder updates it by hand in the Firebase console (live, no test copy):
+- `version` → `android`/`ios`: `latestVersion`, `minSupportedVersion`.
+- `quran_prints` and files: only checked copies, same ID, page numbers typed as numbers. Set `hidden` to hide.
 
-**Not live yet.** Panel changes reach nobody until the backend is hosted and the app uses it. Version 2.1.0 keeps reading Firebase.
+The panel repeats this after saving, publishing or hiding.
 
-## Who signs in
+## Sign-in and every page
 
-The founder only: one admin account, email and password (to be confirmed), created by a backend command on the founder's Mac. No sign-up or reset page. The server checks every request and limits wrong tries. The token stays in memory only: reloading signs out.
-
-## On every page
-
-- A coloured bar: **DEVELOPMENT** or **PRODUCTION**.
-- The panel compares its build with the server's `/health`. Any mismatch, missing value or missing address blocks the panel. There is no default environment.
-- Loading, empty and error (with Retry) states. A failed save keeps what was typed.
-- English; Arabic fields right-to-left; laptop first.
+- One admin, the founder: email and password (to be confirmed), created by a backend command. No sign-up or reset page.
+- The server checks every request and limits wrong tries. Reloading signs out.
+- A **DEVELOPMENT** or **PRODUCTION** bar. A missing setting or mismatch with `/health` blocks the panel.
+- Loading, empty and error (Retry) states. Failed saves keep input. Laptop first; Arabic right-to-left.
 
 ## Page 1: App update settings
 
-For Android and iPhone separately: **latest version** (app suggests updating) and **minimum version** (older apps are blocked).
+Android and iPhone: **latest** version (suggests updating) and **minimum** (blocks older apps).
 
-- Both required, exactly `0.0.0` form, one digit each: the app today compares other numbers wrongly (2.10.0 beats 3.0.0).
-- Minimum cannot exceed latest. The server checks both rules.
-- Saving shows old → new and who is affected. Raising the minimum also requires typing it, and warns: it must already be in the store.
-- If the value changed since the page opened, nothing is overwritten.
+- Form `0.0.0`, one digit each; minimum cannot exceed latest.
+- Saving confirms old → new and who is affected. Raising the minimum also requires typing it: it must already be in the store.
+- A value changed since the page opened is not overwritten.
 
 ## Page 2: Quran copies
 
 A table: name, language, size, state (**draft, checked, published, hidden**).
 
-- **Add:** ID, name, description, language, preview image, PDF, surah and juz page numbers (pasted as JSON, shown as a table). Upload shows progress.
-- A new copy is a draft, invisible to users.
-- **Check:** a Quran file is religious text. The founder downloads it for the Islamic Reviewer, then records the result and date (to be confirmed). The record is tied to that exact content; any change returns it to draft.
-- **Publish:** only after the check, with a confirmation. The server enforces this.
-- **Hide:** removes it from the list; phones that downloaded it keep it.
-- A published PDF, ID or page numbers are never replaced: the app never downloads the same ID again. A correction is a new copy.
-- **Delete:** only drafts never published.
+- **Add:** ID, name, description, language (`ar` or `en`), preview image, PDF, surah and juz start pages (pasted JSON, shown as a table).
+- **ID:** 3–40 of `a-z 0-9 _ -`, unique; phones use it as the file name. Imported IDs stay.
+- **Page numbers**, validated by the server at save, check and publish:
+  - exactly `quranSorahName1`…`quranSorahName114` and juz `1`…`30`;
+  - whole numbers within the PDF's pages;
+  - in order: surahs never go back; each juz starts after the last.
+- **Check:** this is religious content, so the Islamic Reviewer checks the whole record (ID, texts, language, image, PDF, page numbers). The founder records result and date (to be confirmed). Any change returns it to draft.
+- **Publish:** only a checked, unchanged record, after confirmation.
+- **Locked:** editing, uploading to or deleting a published or hidden copy gets 409. Any correction is a new copy with a new ID.
+- **Hide:** confirms first; phones keep their download. The last published copy cannot be hidden.
+- **Republish:** hidden copies, after confirmation and with a recorded check (recordable while hidden; imported ones need it).
+- **Delete:** never-published drafts, after confirmation.
 
 ## Routes needed in the backend's `docs/api.md`
 
-Only `/health` exists. All `/admin` routes except login need the token.
+Only `/health` is built. Other `/admin` routes need the login token.
 
-| Route | Purpose |
-|---|---|
-| `GET /health` | server's environment |
-| `POST /admin/login`, `POST /admin/logout` | token and expiry; end it |
-| `GET /admin/settings/version` | both platforms: `latestVersion`, `minSupportedVersion`, `revision` |
-| `PUT /admin/settings/version/{platform}` | save; old `revision` gives 409 |
-| `GET /admin/quran-prints`, `POST /admin/quran-prints` | list; create draft |
-| `PATCH /admin/quran-prints/{id}` | edit details |
-| `PUT /admin/quran-prints/{id}/file`, `.../preview` | upload; return size and SHA-256 |
-| `GET /admin/quran-prints/{id}/download-link` | short-lived link |
-| `POST /admin/quran-prints/{id}/review` | SHA-256, date, note |
-| `POST /admin/quran-prints/{id}/publish`, `.../hide` | publish checked, unchanged content; hide |
-| `DELETE /admin/quran-prints/{id}` | never-published drafts |
+- `GET /health`: environment
+- `POST /admin/login`, `/admin/logout`
+- `GET /admin/settings/version`: versions and `revision`
+- `PUT /admin/settings/version/{platform}`: old `revision` gets 409
+- `GET`, `POST /admin/quran-prints`: list (with `revision`), create
 
-Fields match today's app: `fieldName` (the ID), `name_referance`, `description`, `language`, `previewImage`, `attachmentLocation`, `addedPagesAttachmentLocation`, `juz2ToPageNumbers`, `sorahToPageNumbers`, `hidden`.
+Under `/admin/quran-prints/{id}`:
+- `PATCH`, `DELETE`: edit, delete
+- `PUT .../file`, `.../preview`: upload
+- `GET .../download-link`: short-lived PDF link
+- `POST .../review`: `revision`, date, note
+- `POST .../publish`: `revision`; also republishes
+- `POST .../hide`
 
-The backend also needs: state enforced on app routes; content checks on uploads (real PDF or image, size limit, server-chosen file names); CORS for the panel's exact address only (development: `http://localhost:8100`); a log of changes; existing copies imported as published.
+The server enforces every rule above (bad page numbers: 422 listing errors), checks uploads (type, size, own file names), allows only the panel's address (development: `http://localhost:8100`) and logs changes.
+
+**Import:** `hidden: true` copies arrive hidden, others published. Keep today's field names (`fieldName` is the ID). Report any breaking the page rules.
 
 ## Build order
 
-1. Environment bar and blocking, sign in.
+1. Environment bar, sign in.
 2. Update settings.
 3. Quran copies.
-4. One command to start the panel on the founder's Mac.
+4. One command starts the panel on port 8100 (server: 8000).
 
-Widget tests use a fake API: mismatch, signed out, errors, conflicts, confirmations. New packages: `http`, `web` (Dart team).
+Widget tests use a fake API: mismatch, signed out, errors, conflicts, locked copies, confirmations. New packages: `http`, `web` (Dart team).
 
 ## Later
 
-Editing religious text, app messages, more admins, production hosting (needs HTTPS).
+Editing religious text, app messages, more admins, production hosting (HTTPS).

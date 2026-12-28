@@ -3,7 +3,7 @@
 The panel, in Flutter web, where the founder manages the IslamMob phone app: settings, files and content. It talks only to the backend's API.
 
 ```bash
-fvm flutter run -d chrome --dart-define-from-file=config/dev.json
+fvm flutter run -d chrome --web-port 8100 --dart-define-from-file=config/dev.json
 ```
 
 ```bash
