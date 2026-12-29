@@ -2,6 +2,36 @@ import 'package:flutter/material.dart';
 
 import 'api.dart';
 
+/// For the title bar of every page a signed-in admin sees.
+class SignOutButton extends StatefulWidget {
+  const SignOutButton(this.api, {super.key});
+
+  final Api api;
+
+  @override
+  State<SignOutButton> createState() => _SignOutButtonState();
+}
+
+class _SignOutButtonState extends State<SignOutButton> {
+  bool _leaving = false;
+
+  Future<void> _signOut() async {
+    setState(() => _leaving = true);
+    await widget.api.signOut();
+    if (mounted) setState(() => _leaving = false);
+  }
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsetsDirectional.only(end: 12),
+    child: TextButton.icon(
+      onPressed: _leaving ? null : _signOut,
+      icon: const Icon(Icons.logout),
+      label: const Text('Sign out'),
+    ),
+  );
+}
+
 /// Shows [child] to a signed-in admin only. When a sign-in ends, [child] stays
 /// as it was, out of sight, under the sign-in page. A sign-out removes it.
 class SignInGate extends StatelessWidget {

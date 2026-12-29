@@ -29,5 +29,6 @@ bash scripts.sh check   # analysis and build
 Add it to `panelSections` in `lib/frame.dart`.
 
 - Load with `LoadView` (loading, empty, error, Retry).
+- A page opened on top of the frame puts `SignOutButton` in its title bar.
 - Read with `api.get`, change with `api.change`. It confirms the server first and never repeats a change by itself. Show `ApiError.message` when it fails, and keep the typed text in the page's state.
 - Text that can be Arabic takes its direction from its `language`, or from `directionOf`.

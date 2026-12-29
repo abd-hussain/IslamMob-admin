@@ -11,6 +11,16 @@ extension type _Response._(JSObject _) implements JSObject {
   external JSPromise<JSString> text();
 }
 
+@JS('open')
+external void _open(JSString url, JSString target, JSString features);
+
+/// Opens a public file in a new tab. That tab cannot reach the panel.
+void openInNewTab(Uri url) => _open(
+  url.toString().toJS,
+  '_blank'.toJS,
+  'noopener,noreferrer'.toJS,
+);
+
 /// The browser's own `fetch`. Nothing is cached, no cookie is sent, and a
 /// redirect fails, so the token and the password go only to the set address.
 Future<ApiResponse> sendRequest(ApiRequest request) async {

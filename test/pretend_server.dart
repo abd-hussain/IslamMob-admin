@@ -128,6 +128,8 @@ class PretendServer {
         return save('ios', request);
       case 'PUT /v1/admin/app-settings/android':
         return save('android', request);
+      case 'GET /v1/admin/mushafs':
+        return reply(200, {'mushafs': <Object>[]});
     }
     return reply(404, {'detail': 'Not found'});
   }
