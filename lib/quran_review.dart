@@ -298,7 +298,7 @@ class _QuranReviewPageState extends State<QuranReviewPage> {
     return [
       const Text(
         'Record the Islamic Reviewer\'s check of the whole copy: ID, texts, '
-        'language, preview, PDF and start pages.',
+        'language, riwayah, preview, PDF and start pages.',
       ),
       Wrap(
         spacing: 32,
@@ -332,6 +332,15 @@ class _QuranReviewPageState extends State<QuranReviewPage> {
                   'ID: ${copy.id} · ${languageName(copy.language)} · '
                   '${copy.state.label} · revision ${copy.revision}',
                 ),
+                Wrap(
+                  spacing: 8,
+                  children: [const Text('Riwayah:'), riwayahText(copy)],
+                ),
+                if (copy.riwayah == null)
+                  const Text(
+                    'Entering a riwayah later removes this review. If you know '
+                    'it, enter it first.',
+                  ),
                 if (url != null && isServed(copy.pdfFile, _all))
                   Align(
                     alignment: Alignment.centerLeft,

@@ -347,6 +347,7 @@ void main() {
       ('an invalid ID', {'id': '..'}),
       ('a PDF with a different hash', {'pdf_file': '${hash('2')}.pdf'}),
       ('a missing name', {'name': null}),
+      ('a riwayah that is a number', {'riwayah': 5}),
       (
         'a page that is text',
         {

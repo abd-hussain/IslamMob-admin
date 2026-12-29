@@ -255,6 +255,7 @@ void main() {
           'name': 'مصحف التجربة',
           'description': 'وصف قصير',
           'language': 'ar',
+          'riwayah': null,
           'preview_file': uploaded(1, 'png'),
           'pdf_file': uploaded(2, 'pdf'),
           'sorah_to_page_numbers': jsonDecode(surahText),

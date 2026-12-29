@@ -1,5 +1,5 @@
-/// "Add or edit" of Page 2 in `docs/plan.md`. It saves drafts only: nothing here
-/// reaches a phone.
+/// "Add or edit" of Page 2 in `docs/plan.md`. It saves drafts, and the riwayah
+/// of a hidden copy: nothing here reaches a phone.
 library;
 
 import 'dart:convert';
@@ -36,7 +36,8 @@ class QuranCopyForm extends StatefulWidget {
   /// The copies on the server when the page was opened.
   final List<QuranCopy> all;
 
-  /// The copy to change, or null to add one.
+  /// The copy to change, or null to add one. Of a hidden copy only the riwayah
+  /// is changed.
   final QuranCopy? copy;
 
   final PickFile pickFile;
@@ -49,12 +50,16 @@ class QuranCopyForm extends StatefulWidget {
 class _QuranCopyFormState extends State<QuranCopyForm> {
   late List<QuranCopy> _all = widget.all;
 
+  /// Set once: the page does not turn into another one while it is open.
+  late final bool _onlyRiwayah = widget.copy?.canEditRiwayah ?? false;
+
   /// What the server held when the fields were last filled from it.
   late QuranCopy? _saved = widget.copy;
 
   late final _id = TextEditingController(text: _saved?.id);
   late final _name = TextEditingController(text: _saved?.name);
   late final _description = TextEditingController(text: _saved?.description);
+  late final _riwayah = TextEditingController(text: _saved?.riwayah);
   late final _position = TextEditingController(
     text: _saved?.position.toString(),
   );
@@ -83,7 +88,15 @@ class _QuranCopyFormState extends State<QuranCopyForm> {
 
   @override
   void dispose() {
-    for (final field in [_id, _name, _description, _position, _surahs, _juz]) {
+    for (final field in [
+      _id,
+      _name,
+      _description,
+      _riwayah,
+      _position,
+      _surahs,
+      _juz,
+    ]) {
       field.dispose();
     }
     super.dispose();
@@ -94,6 +107,7 @@ class _QuranCopyFormState extends State<QuranCopyForm> {
     return _id.text != (old?.id ?? '') ||
         _name.text != (old?.name ?? '') ||
         _description.text != (old?.description ?? '') ||
+        _riwayah.text != (old?.riwayah ?? '') ||
         _position.text != (old?.position.toString() ?? '') ||
         _surahs.text != _written(old?.surahPages) ||
         _juz.text != _written(old?.juzPages) ||
@@ -123,16 +137,29 @@ class _QuranCopyFormState extends State<QuranCopyForm> {
     _text(_description, _saved?.description),
     descriptionLength,
   );
+  String? get _riwayahProblem => riwayahProblem(_riwayahSent ?? '');
+
+  /// What is sent: an empty box is null, never "" and never a guess.
+  String? get _riwayahSent {
+    final text = _text(_riwayah, _saved?.riwayah);
+    return text.trim().isEmpty ? null : text;
+  }
+
   String? get _positionProblem => positionFrom(_position.text.trim()) == null
       ? 'A whole number from 1 to 1000, written with 0 to 9.'
       : null;
 
   /// The names of the fields that are not ready.
-  List<String> get _notReady => [
+  List<String> get _notReady => _onlyRiwayah
+      ? [if (_riwayahProblem != null) 'Riwayah']
+      : _notReadyWhole;
+
+  List<String> get _notReadyWhole => [
     if (_idProblem != null) 'ID',
     if (_nameProblem != null) 'Name',
     if (_descriptionProblem != null) 'Description',
     if (_language == null) 'Language',
+    if (_riwayahProblem != null) 'Riwayah',
     if (_previewFile == null) 'Preview picture',
     if (_pdfFile == null) 'Quran PDF',
     if (readPages(_surahs.text, surahKeys, 'surah').pages == null)
@@ -159,16 +186,24 @@ class _QuranCopyFormState extends State<QuranCopyForm> {
     }
     final old = _saved;
     final id = old?.id ?? _id.text;
-    final content = <String, Object?>{
-      'name': _text(_name, old?.name),
-      'description': _text(_description, old?.description),
-      'language': _language,
-      'preview_file': _previewFile,
-      'pdf_file': _pdfFile,
-      'sorah_to_page_numbers': readPages(_surahs.text, surahKeys, '').pages,
-      'juz_to_page_numbers': readPages(_juz.text, juzKeys, '').pages,
-      'position': positionFrom(_position.text.trim()),
-    };
+    // The other eight of a hidden copy go back exactly as they are saved.
+    final content = _onlyRiwayah
+        ? <String, Object?>{...old!.content, 'riwayah': _riwayahSent}
+        : <String, Object?>{
+            'name': _text(_name, old?.name),
+            'description': _text(_description, old?.description),
+            'language': _language,
+            'riwayah': _riwayahSent,
+            'preview_file': _previewFile,
+            'pdf_file': _pdfFile,
+            'sorah_to_page_numbers': readPages(
+              _surahs.text,
+              surahKeys,
+              '',
+            ).pages,
+            'juz_to_page_numbers': readPages(_juz.text, juzKeys, '').pages,
+            'position': positionFrom(_position.text.trim()),
+          };
     if (old != null && old.sameContent(content)) {
       return _say('Nothing changed, so nothing was sent.', failed: false);
     }
@@ -185,8 +220,11 @@ class _QuranCopyFormState extends State<QuranCopyForm> {
           lines: [
             'This removes the recorded review '
                 '(${review.result} on ${review.date}).',
-            'The copy goes back to draft and needs a new check by the Islamic '
-                'Reviewer.',
+            _onlyRiwayah
+                ? 'The copy stays hidden. It needs a new check by the Islamic '
+                      'Reviewer before it can be published again.'
+                : 'The copy goes back to draft and needs a new check by the '
+                      'Islamic Reviewer.',
           ],
           yes: 'Save and remove the review',
         );
@@ -320,6 +358,7 @@ class _QuranCopyFormState extends State<QuranCopyForm> {
     setState(() {
       follow(_name, old.name, now.name);
       follow(_description, old.description, now.description);
+      follow(_riwayah, old.riwayah ?? '', now.riwayah ?? '');
       follow(_position, '${old.position}', '${now.position}');
       follow(_surahs, _written(old.surahPages), _written(now.surahPages));
       follow(_juz, _written(old.juzPages), _written(now.juzPages));
@@ -327,15 +366,23 @@ class _QuranCopyFormState extends State<QuranCopyForm> {
       if (_previewFile == old.previewFile) _previewFile = now.previewFile;
       if (_pdfFile == old.pdfFile) _pdfFile = now.pdfFile;
       _saved = now;
-      _closed = !now.canEdit;
+      _closed = _onlyRiwayah ? !now.canEditRiwayah : !now.canEdit;
     });
-    _say(
-      _closed
-          ? '$first\nThis copy was published meanwhile, so it can no longer be '
-                'changed.'
-          : '$first\nThis copy changed meanwhile. Check every field, then save '
-                'again.',
-    );
+    _say('$first\n${_nowWords(now)}');
+  }
+
+  String _nowWords(QuranCopy now) {
+    if (!_closed) {
+      return 'This copy changed meanwhile. Check every field, then save again.';
+    }
+    if (!_onlyRiwayah) {
+      return 'This copy was published meanwhile, so it can no longer be '
+          'changed.';
+    }
+    return now.state == CopyState.withdrawn
+        ? 'This copy was withdrawn meanwhile, so it can no longer be changed.'
+        : 'This copy was published again meanwhile. Hide it before changing '
+              'its riwayah.';
   }
 
   /// Called straight from the click: the browser opens its file window only
@@ -402,7 +449,9 @@ class _QuranCopyFormState extends State<QuranCopyForm> {
       child: Scaffold(
         appBar: AppBar(
           title: Text(
-            'IslamMob Admin · ${old == null ? 'Add' : 'Edit'} a Quran copy',
+            _onlyRiwayah
+                ? 'IslamMob Admin · Edit the riwayah'
+                : 'IslamMob Admin · ${old == null ? 'Add' : 'Edit'} a Quran copy',
           ),
           actions: [SignOutButton(widget.api)],
         ),
@@ -415,7 +464,9 @@ class _QuranCopyFormState extends State<QuranCopyForm> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 spacing: 20,
-                children: _fields(theme, old),
+                children: _onlyRiwayah
+                    ? _riwayahFields(theme, old!)
+                    : _fields(theme, old),
               ),
             ),
           ),
@@ -424,12 +475,62 @@ class _QuranCopyFormState extends State<QuranCopyForm> {
     );
   }
 
+  /// The language's direction, or null until it is chosen.
+  TextDirection? get _direction => switch (_language) {
+    'ar' => TextDirection.rtl,
+    'en' => TextDirection.ltr,
+    _ => null,
+  };
+
+  Widget _riwayahField() => _field(
+    'riwayah',
+    _riwayah,
+    'Riwayah (may stay empty)',
+    problem: _riwayahProblem,
+    helper:
+        'Such as Hafs from Asim, written in the copy\'s language. Leave it '
+        'empty if you are not sure.',
+    counter: '${lengthOf(_riwayah.text)} / $riwayahLength',
+    direction: _direction ?? directionOf(_riwayah.text),
+  );
+
+  /// A hidden copy: which one it is, and the one field that can still change.
+  List<Widget> _riwayahFields(ThemeData theme, QuranCopy old) => [
+    const Text(
+      'This copy is hidden. Only its riwayah can change here. After saving, '
+      'record the Islamic Reviewer\'s check again, then publish.',
+    ),
+    Text('ID: ${old.id} · ${languageName(old.language)}'),
+    Text(
+      old.name,
+      style: theme.textTheme.titleMedium,
+      textDirection: directionFor(old, old.name),
+    ),
+    _riwayahField(),
+    ..._ending(theme, 'Save'),
+  ];
+
+  /// The save button, and how the save ended.
+  List<Widget> _ending(ThemeData theme, String save) => [
+    Align(
+      alignment: Alignment.centerLeft,
+      child: FilledButton(
+        key: const Key('save'),
+        onPressed: _saving || _closed || _uploading.isNotEmpty ? null : _save,
+        child: Text(_saving ? 'Saving…' : save),
+      ),
+    ),
+    if (_message case final message?)
+      Text(
+        message,
+        style: TextStyle(
+          color: _messageIsError ? theme.colorScheme.error : null,
+        ),
+      ),
+  ];
+
   List<Widget> _fields(ThemeData theme, QuranCopy? old) {
-    final direction = switch (_language) {
-      'ar' => TextDirection.rtl,
-      'en' => TextDirection.ltr,
-      _ => null,
-    };
+    final direction = _direction;
     return [
       Text(
         old == null
@@ -487,6 +588,7 @@ class _QuranCopyFormState extends State<QuranCopyForm> {
           if (_tried && _language == null) _red('Choose the language.'),
         ],
       ),
+      _riwayahField(),
       _file(theme, FileKind.preview, _previewFile),
       _file(theme, FileKind.pdf, _pdfFile),
       const Text(
@@ -508,27 +610,7 @@ class _QuranCopyFormState extends State<QuranCopyForm> {
         problem: _positionProblem,
         helper: '1 to 1000. A lower number is shown first.',
       ),
-      Align(
-        alignment: Alignment.centerLeft,
-        child: FilledButton(
-          key: const Key('save'),
-          onPressed: _saving || _closed || _uploading.isNotEmpty ? null : _save,
-          child: Text(
-            _saving
-                ? 'Saving…'
-                : old == null
-                ? 'Save as draft'
-                : 'Save',
-          ),
-        ),
-      ),
-      if (_message case final message?)
-        Text(
-          message,
-          style: TextStyle(
-            color: _messageIsError ? theme.colorScheme.error : null,
-          ),
-        ),
+      ..._ending(theme, old == null ? 'Save as draft' : 'Save'),
     ];
   }
 

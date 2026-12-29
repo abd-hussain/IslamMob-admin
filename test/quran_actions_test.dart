@@ -162,6 +162,11 @@ void main() {
           expect(server.sent('POST', '/hide'), [null]);
           expect(saved!['state'], 'hidden');
           expect(find.textContaining('set hidden to true'), findsOneWidget);
+          // Hiding to relabel must not take the copy from version 2.1.0.
+          expect(
+            find.textContaining('only to change its riwayah, leave Firebase'),
+            findsOneWidget,
+          );
         case 'Move':
           expect(server.saved.single, {
             ...QuranCopy.fromJson(one(state)).content,

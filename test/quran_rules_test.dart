@@ -71,6 +71,14 @@ void main() {
     expect(noteProblem('\u0000'), isNotNull);
   });
 
+  test('a riwayah: up to 100 characters, may be empty', () {
+    expect(riwayahProblem(''), isNull);
+    expect(riwayahProblem('   '), isNull);
+    expect(riwayahProblem('م' * 100), isNull);
+    expect(riwayahProblem('م' * 101), contains('100'));
+    expect(riwayahProblem('a\u0000b'), isNotNull);
+  });
+
   test('a position: a whole number from 1 to 1000', () {
     expect(positionFrom('1'), 1);
     expect(positionFrom('1000'), 1000);

@@ -36,6 +36,7 @@ class QuranCopy {
     required this.name,
     required this.description,
     required this.language,
+    required this.riwayah,
     required this.previewFile,
     required this.pdfFile,
     required this.sizeBytes,
@@ -61,6 +62,7 @@ class QuranCopy {
       'name': final String name,
       'description': final String description,
       'language': final String language,
+      'riwayah': final String? riwayah,
       'preview_file': final String? previewFile,
       'pdf_file': final String pdfFile,
       'pdf': {'size_bytes': final int sizeBytes, 'sha256': final String sha256},
@@ -81,6 +83,8 @@ class QuranCopy {
         name: name,
         description: description,
         language: language,
+        // Blank is "not entered", as null is. It is never filled in.
+        riwayah: riwayah == null || riwayah.trim().isEmpty ? null : riwayah,
         previewFile: previewFile,
         pdfFile: pdfFile,
         sizeBytes: sizeBytes,
@@ -110,6 +114,9 @@ class QuranCopy {
   final String description;
   final String language;
 
+  /// As the founder typed it. Null until it is entered.
+  final String? riwayah;
+
   /// Null only for a copy taken over from Firebase.
   final String? previewFile;
   final String pdfFile;
@@ -129,11 +136,12 @@ class QuranCopy {
   final bool? replacementComing;
   final String updatedAt;
 
-  /// The eight fields that `PUT` sends, as saved.
+  /// The nine fields that `PUT` sends, as saved.
   Map<String, Object?> get content => {
     'name': name,
     'description': description,
     'language': language,
+    'riwayah': riwayah,
     'preview_file': previewFile,
     'pdf_file': pdfFile,
     'sorah_to_page_numbers': surahPages,
@@ -141,7 +149,7 @@ class QuranCopy {
     'position': position,
   };
 
-  /// Whether [other] holds the same eight fields. The revision alone does not
+  /// Whether [other] holds the same nine fields. The revision alone does not
   /// say so: a copy deleted and added again starts at 1 once more.
   bool sameContent(Map<String, Object?> other) =>
       content.entries.every((field) {
@@ -151,9 +159,14 @@ class QuranCopy {
             : value == other[field.key];
       });
 
-  /// Only a copy that was never published can be changed.
+  /// Only a copy that was never published can be changed, apart from
+  /// [canEditRiwayah].
   bool get canEdit =>
       state == CopyState.draft || state == CopyState.checked;
+
+  /// A published copy keeps its file, pages and texts for ever. Its riwayah can
+  /// still be entered or corrected, but only while it is hidden.
+  bool get canEditRiwayah => state == CopyState.hidden;
 
   /// A published copy takes a review only if it has none (an imported one), and
   /// a withdrawn copy takes none.

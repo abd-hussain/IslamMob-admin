@@ -9,6 +9,7 @@ import 'quran_copy.dart';
 
 const nameLength = 100;
 const descriptionLength = 500;
+const riwayahLength = 100;
 const noteLength = 500;
 
 /// Characters as the server counts them.
@@ -41,6 +42,11 @@ String? textProblem(String what, String value, int longest) {
   }
   return null;
 }
+
+/// Empty is allowed: it means not entered, and is sent as null.
+String? riwayahProblem(String value) => value.trim().isEmpty
+    ? null
+    : textProblem('The riwayah', value, riwayahLength);
 
 String? noteProblem(String note) {
   if (lengthOf(note) > noteLength) {

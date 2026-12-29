@@ -148,6 +148,20 @@ TextDirection directionFor(QuranCopy copy, String text) {
   };
 }
 
+/// The riwayah as entered, or that none was. It is never worked out from the
+/// name or the file.
+Widget riwayahText(QuranCopy copy) {
+  final riwayah = copy.riwayah;
+  return riwayah == null
+      ? const Text('Not entered')
+      : Text(
+          riwayah,
+          textDirection: directionFor(copy, riwayah),
+          // Stays beside its label, also when it reads from the right.
+          textAlign: TextAlign.left,
+        );
+}
+
 String fileSize(int bytes) {
   const mb = 1024 * 1024;
   if (bytes >= mb) return '${(bytes / mb).toStringAsFixed(1)} MB';

@@ -657,7 +657,11 @@ String _firebase(CopyAction action, List<String> ids) {
           'the reviewed copy with fieldName $id (field names: section 2 of '
           'docs/api.md), page numbers as numbers and hidden true until checked. Then set hidden to false. One wrong type empties '
           'the whole list in 2.1.0.',
-    CopyAction.hide || CopyAction.withdraw || CopyAction.replace =>
+    CopyAction.hide =>
+      'If you hid it only to change its riwayah, leave Firebase as it is: '
+          'Firebase holds no riwayah. Otherwise: $hide Version 2.1.0 keeps '
+          'downloads.',
+    CopyAction.withdraw || CopyAction.replace =>
       '$hide Version 2.1.0 keeps downloads.',
     CopyAction.move => 'Leave the order alone. Firebase has no position field.',
     CopyAction.delete => 'Leave Firebase documents and files in place.',

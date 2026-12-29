@@ -30,6 +30,7 @@ Map<String, Object?> copyJson(
   String name = 'Example Mushaf',
   String description = 'Short description',
   String language = 'en',
+  String? riwayah,
   int position = 1,
   String file = '1',
   String? preview = 'a',
@@ -43,6 +44,7 @@ Map<String, Object?> copyJson(
     'name': name,
     'description': description,
     'language': language,
+    'riwayah': riwayah,
     'preview_url': preview == null
         ? null
         : 'https://elsewhere.example.org/preview.jpg',
@@ -176,8 +178,13 @@ class PretendServer {
         value.runes.length <= longest;
     final old = copies[id];
     final position = sent['position'];
-    if (!fields.containsAll(sent.keys) ||
-        sent.length != fields.length ||
+    // Left out, the saved riwayah stays.
+    final riwayah = sent.containsKey('riwayah')
+        ? sent['riwayah']
+        : old?['riwayah'];
+    if (!{...fields, 'riwayah'}.containsAll(sent.keys) ||
+        !fields.every(sent.containsKey) ||
+        riwayah != null && !text(riwayah, 100) ||
         !text(sent['name'], 100) ||
         (!text(sent['description'], 500) &&
             old?['description'] != sent['description']) ||
@@ -198,12 +205,20 @@ class PretendServer {
     final sameContent =
         old != null &&
         content.every((key) => jsonEncode(old[key]) == jsonEncode(sent[key]));
+    final relabelled = old != null && old['riwayah'] != riwayah;
     if (old != null && old['published_at'] != null) {
-      if (!sameContent) {
+      if (!sameContent || relabelled && old['state'] == 'withdrawn') {
         return reply(409, {'detail': 'A published copy is never changed'});
       }
-      if (position != old['position']) {
+      if (relabelled && old['state'] == 'published') {
+        return reply(409, {
+          'detail': 'Hide the copy before changing its riwayah',
+        });
+      }
+      if (position != old['position'] || relabelled) {
         old['position'] = position;
+        old['riwayah'] = riwayah;
+        if (relabelled) old['review'] = null;
         old['revision'] = (old['revision']! as int) + 1;
       }
       return reply(200, old);
@@ -212,6 +227,7 @@ class PretendServer {
     final copy = <String, Object?>{
       'id': id,
       ...sent,
+      'riwayah': riwayah,
       'preview_url': 'https://elsewhere.example.org/preview.jpg',
       'pdf': {
         'url': 'https://elsewhere.example.org/copy.pdf',
@@ -220,7 +236,7 @@ class PretendServer {
       },
       'hidden': true,
       'revision': old == null ? 1 : (old['revision']! as int) + 1,
-      'review': sameContent ? old['review'] : null,
+      'review': sameContent && !relabelled ? old['review'] : null,
       'published_at': null,
       'withdrawn_at': null,
       'replaced_by': null,
