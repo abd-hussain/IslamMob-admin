@@ -3,9 +3,11 @@
 /// passed one.
 library;
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
 import 'api.dart';
+import 'quran_actions.dart';
 import 'quran_copy.dart';
 import 'quran_parts.dart';
 import 'quran_rules.dart';
@@ -105,12 +107,36 @@ class _QuranReviewPageState extends State<QuranReviewPage> {
     }
     if (!mounted) return;
     if (before == null) return _gone();
-    if (before.revision != shown.revision ||
-        !before.sameContent(shown.content)) {
+    if (!sameCopy(shown, before)) {
       return _changedMeanwhile(before, 'Nothing was recorded.');
     }
 
     if (!await _confirm(before, review) || !mounted) return;
+
+    if (review.result == 'failed' && shown.state == CopyState.published) {
+      final previous = withdrawnLeadingTo(shown, _all);
+      final visible = _all.where((c) => c.state == CopyState.published).length;
+      try {
+        await widget.api.confirmServer();
+        final current = await _read();
+        if (!mounted) return;
+        if (current == null) return _gone();
+        if (!sameCopy(shown, current)) {
+          return _changedMeanwhile(current, 'Nothing was recorded.');
+        }
+        if (visible !=
+                _all.where((c) => c.state == CopyState.published).length ||
+            !listEquals(previous, withdrawnLeadingTo(shown, _all))) {
+          return _say(
+            'The list changed. Check who would lose a correction and confirm again.',
+          );
+        }
+      } on ApiError catch (error) {
+        return _say(error.message);
+      } on FormatException {
+        return _say(_unreadable);
+      }
+    }
 
     try {
       final answer = await widget.api.change(
@@ -143,22 +169,31 @@ class _QuranReviewPageState extends State<QuranReviewPage> {
     final failed = review.result == 'failed';
     final production = widget.api.settings.environment == 'production';
     final hides = failed && copy.state == CopyState.published;
-    final left = hides ? withdrawnLeadingTo(copy, _all) : const <String>[];
+    final question =
+        'Record "${_word(review.result)}", checked on ${review.date}? '
+        'Record only what the Islamic Reviewer told you.';
+    if (hides) {
+      return confirmHiding(
+        context,
+        widget.api,
+        copy,
+        _all,
+        lines: [
+          question,
+          'This hides it.',
+          if (production) 'Then hide it in Firebase too.',
+        ],
+        yes: 'Record Failed',
+      );
+    }
     return askToConfirm(
       context,
       where: whereFor(widget.api.settings, copy.id),
       lines: [
-        'Record "${_word(review.result)}", checked on ${review.date}? Record '
-            'only what the Islamic Reviewer told you.',
-        if (hides) 'This hides it.',
-        if (hides && production) 'Then hide it in Firebase too.',
-        if (left.isNotEmpty)
-          'Phones will have no correction to download and will say the fix is '
-              'coming, for: ${left.join(', ')}.',
+        question,
         if (!failed && copy.state == CopyState.published)
           'It stays published: phones see no change.',
-        if (failed && copy.state == CopyState.checked)
-          'It goes back to draft.',
+        if (failed && copy.state == CopyState.checked) 'It goes back to draft.',
         if (failed && copy.state == CopyState.hidden)
           'It cannot be published again until a review passes.',
       ],
@@ -190,18 +225,23 @@ class _QuranReviewPageState extends State<QuranReviewPage> {
       return _say(error.message);
     }
     if (!mounted) return;
-    if (after == null) return _gone();
-    if (after.revision == shown.revision) return _say(error.message);
+    if (after == null) return _gone(error.message);
+    if (sameCopy(shown, after)) return _say(error.message);
     // No answer, a server fault or an unreadable success.
     final mayHaveSaved = status == null || status < 300 || status >= 500;
-    if (mayHaveSaved && after.review == review) return _done(after);
+    if (mayHaveSaved &&
+        after.review == review &&
+        after.revision > shown.revision &&
+        after.sameContent(shown.content)) {
+      return _done(after);
+    }
     _changedMeanwhile(after, error.message);
   }
 
-  void _gone() {
+  void _gone([String message = 'Nothing was recorded.']) {
     if (!mounted) return;
     setState(() => _closed = true);
-    _say('This copy is not on the server any more. Nothing was recorded.');
+    _say('This copy is not on the server any more. $message');
   }
 
   /// Shows the copy as it is now. What was typed stays, but the pages have to
@@ -411,13 +451,28 @@ class _QuranReviewPageState extends State<QuranReviewPage> {
         style: theme.textTheme.titleLarge,
       ),
       Text('State now: ${copy.state.label}. ${copy.state.meaning}'),
-      if (failed && copy.publishedAt != null)
+      if (failed &&
+          copy.publishedAt != null &&
+          copy.state == CopyState.hidden) ...[
         warning(
-          '${whereFor(widget.api.settings, copy.id)}: is the Quran file or a '
+          '${whereFor(widget.api.settings, copy.id)}: Is the Quran file or a '
           'page number wrong? If yes, this copy must be withdrawn: hiding it '
-          'does not remove it from phones that downloaded it. Withdrawing is '
-          'not in the panel yet.',
+          'does not remove it from phones that downloaded it.',
         ),
+        Align(
+          alignment: Alignment.centerLeft,
+          child: FilledButton(
+            onPressed: () async {
+              await openAction(context, widget.api, CopyAction.withdraw, copy, [
+                for (final c in _all)
+                  if (c.id == copy.id) copy else c,
+              ]);
+              if (mounted) Navigator.of(context).pop();
+            },
+            child: const Text('Yes, withdraw a wrong copy'),
+          ),
+        ),
+      ],
       warning(
         !production
             ? 'Never copy development test copies to Firebase.'

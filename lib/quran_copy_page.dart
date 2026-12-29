@@ -5,6 +5,7 @@ library;
 import 'package:flutter/material.dart';
 
 import 'api.dart';
+import 'quran_actions.dart';
 import 'quran_copy.dart';
 import 'quran_copy_form.dart';
 import 'quran_parts.dart';
@@ -78,6 +79,14 @@ class QuranCopyPage extends StatelessWidget {
     List<QuranCopy> all,
     VoidCallback reload,
   ) {
+    Widget action(CopyAction kind) => OutlinedButton(
+      onPressed: () async {
+        await openAction(context, api, kind, copy, all);
+        if (context.mounted) reload();
+      },
+      child: Text(kind.label),
+    );
+
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       spacing: 8,
@@ -97,6 +106,17 @@ class QuranCopyPage extends StatelessWidget {
                 icon: const Icon(Icons.fact_check),
                 label: const Text('Record the review'),
               ),
+            if (copy.review?.result == 'passed') ...[
+              if (copy.state == CopyState.checked) action(CopyAction.publish),
+              if (copy.state == CopyState.hidden) action(CopyAction.republish),
+            ],
+            if (copy.canEdit) action(CopyAction.delete),
+            if (copy.state == CopyState.published) action(CopyAction.hide),
+            if (!copy.canEdit) action(CopyAction.move),
+            if (copy.state == CopyState.published ||
+                copy.state == CopyState.hidden)
+              action(CopyAction.withdraw),
+            if (copy.state == CopyState.withdrawn) action(CopyAction.replace),
           ],
         ),
         if (!copy.canEdit)
@@ -105,10 +125,7 @@ class QuranCopyPage extends StatelessWidget {
             'change. Add a correction as a new copy.',
           ),
         if (copy.state == CopyState.published && copy.review != null)
-          const Text(
-            'To record a new review it has to be hidden first, which is not in '
-            'the panel yet.',
-          ),
+          const Text('Hide this copy before recording a new review.'),
       ],
     );
   }

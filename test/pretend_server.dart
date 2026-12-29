@@ -179,7 +179,8 @@ class PretendServer {
     if (!fields.containsAll(sent.keys) ||
         sent.length != fields.length ||
         !text(sent['name'], 100) ||
-        !text(sent['description'], 500) ||
+        (!text(sent['description'], 500) &&
+            old?['description'] != sent['description']) ||
         !const ['ar', 'en'].contains(sent['language']) ||
         !files.contains(sent['preview_file']) &&
             old?['preview_file'] != sent['preview_file'] ||
@@ -193,13 +194,20 @@ class PretendServer {
         old == null && !RegExp(r'^[a-z0-9][a-z0-9_-]{2,39}$').hasMatch(id)) {
       return reply(422, {'detail': []});
     }
-    if (old != null && old['published_at'] != null) {
-      return reply(409, {'detail': 'A published copy is never changed'});
-    }
     final content = fields.difference({'position'});
     final sameContent =
         old != null &&
         content.every((key) => jsonEncode(old[key]) == jsonEncode(sent[key]));
+    if (old != null && old['published_at'] != null) {
+      if (!sameContent) {
+        return reply(409, {'detail': 'A published copy is never changed'});
+      }
+      if (position != old['position']) {
+        old['position'] = position;
+        old['revision'] = (old['revision']! as int) + 1;
+      }
+      return reply(200, old);
+    }
     final sha256 = (sent['pdf_file']! as String).split('.').first;
     final copy = <String, Object?>{
       'id': id,
@@ -254,11 +262,90 @@ class PretendServer {
     return reply(200, next);
   }
 
+  ApiResponse _change(String id, String action, ApiRequest request) {
+    final old = copies[id];
+    if (old == null) return reply(404);
+    ApiResponse conflict(String why) => reply(409, {'detail': why});
+    final sent = request.body == null
+        ? null
+        : jsonDecode(request.body! as String) as Map;
+    final next = {...old, 'revision': (old['revision']! as int) + 1};
+    const now = '2026-12-29T12:45:00Z';
+    if (action == 'publish' || action == 'withdraw') {
+      if (sent?['revision'] != old['revision']) return conflict('Old revision');
+    } else if (sent != null) {
+      return reply(422);
+    }
+    switch (action) {
+      case 'delete':
+        if (old['published_at'] != null) {
+          return conflict('A copy that was published is never deleted');
+        }
+        copies.remove(id);
+        return reply(204);
+      case 'hide':
+        if (old['published_at'] == null) {
+          return conflict('This copy was never published');
+        }
+        if (old['state'] != 'published') return reply(200, old);
+        next['hidden'] = true;
+        next['state'] = 'hidden';
+      case 'publish':
+        if (old['state'] == 'withdrawn') {
+          return conflict('A withdrawn copy is never shown again');
+        }
+        if ((old['review'] as Map?)?['result'] != 'passed') {
+          return conflict('The copy needs a passed review first');
+        }
+        final needs = copies.values.any(
+          (c) => c['state'] == 'withdrawn' && c['pdf_file'] == old['pdf_file'],
+        );
+        if (sent?['confirm_pdf_sha256'] !=
+            (needs ? (old['pdf'] as Map)['sha256'] : null)) {
+          return conflict('Wrong PDF confirmation');
+        }
+        next['hidden'] = false;
+        next['state'] = 'published';
+        next['published_at'] ??= now;
+      case 'withdraw':
+        if (old['published_at'] == null || sent?['confirm_id'] != id) {
+          return conflict('Never published or wrong confirmation');
+        }
+        final target = sent!['replaced_by'];
+        if (sent.length != 4 ||
+            !sent.containsKey('replaced_by') ||
+            sent['replacement_coming'] is! bool ||
+            target == id ||
+            target != null &&
+                (sent['replacement_coming'] != true ||
+                    !copies.containsKey(target))) {
+          return reply(422);
+        }
+        final replacement = copies[target];
+        if (replacement != null &&
+            (replacement['state'] != 'published' ||
+                (replacement['review'] as Map?)?['result'] != 'passed')) {
+          return conflict(
+            'The replacement must be published, with a passed review',
+          );
+        }
+        next['hidden'] = true;
+        next['state'] = 'withdrawn';
+        next['withdrawn_at'] ??= now;
+        next['replaced_by'] = target;
+        next['replacement_coming'] = sent['replacement_coming'];
+      default:
+        return reply(404);
+    }
+    copies[id] = next;
+    return reply(200, next);
+  }
+
   /// The body of each request of [method] to a path with [part], decoded.
   List<Object?> sent(String method, String part) => [
     for (final request in requests)
       if (request.method == method && request.url.path.contains(part))
-        jsonDecode(request.body! as String),
+        request.body == null ? null : jsonDecode(request.body! as String),
   ];
 
   /// The server's own rules, as in the backend's `app/app_settings.py`.
@@ -355,8 +442,12 @@ class PretendServer {
       if (request.method == 'PUT' && path.length == 4) {
         return _put(path[3], request);
       }
-      if (request.method == 'POST' && path.length == 5 && path[4] == 'review') {
-        return _review(path[3], request);
+      if (request.method == 'DELETE' && path.length == 4) {
+        return _change(path[3], 'delete', request);
+      }
+      if (request.method == 'POST' && path.length == 5) {
+        if (path[4] == 'review') return _review(path[3], request);
+        return _change(path[3], path[4], request);
       }
     }
     return reply(404, {'detail': 'Not found'});

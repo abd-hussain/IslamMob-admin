@@ -187,7 +187,20 @@ Review? _review(Object? json) => switch (json) {
 Future<List<QuranCopy>> readCopies(Api api) async {
   final answer = await api.get('/v1/admin/mushafs');
   if (answer case {'mushafs': final List<Object?> copies}) {
-    return [for (final copy in copies) QuranCopy.fromJson(copy)];
+    final all = copies.map(QuranCopy.fromJson).toList();
+    // Imported IDs follow section 7. Both ID and PDF must unambiguously
+    // identify the copy and file named in a confirmation.
+    final ids = <String>{};
+    final validId = RegExp(r'^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$');
+    for (final copy in all) {
+      if (!ids.add(copy.id) ||
+          !validId.hasMatch(copy.id) ||
+          !_fileName.hasMatch(copy.pdfFile) ||
+          copy.pdfFile != '${copy.sha256}.pdf') {
+        throw const FormatException('Invalid copy ID or PDF');
+      }
+    }
+    return all;
   }
   throw const FormatException('Not a list of Quran copies');
 }
@@ -244,14 +257,39 @@ bool isServed(String file, List<QuranCopy> all) {
   return told;
 }
 
-/// The withdrawn copies whose correction, directly or through other withdrawn
-/// ones, is [copy]. Hiding it would leave their phones with none to download.
+/// Include every earlier link, even when [copy] is itself withdrawn and
+/// currently points onwards to another correction.
 List<String> withdrawnLeadingTo(QuranCopy copy, List<QuranCopy> all) {
-  final byId = {for (final other in all) other.id: other};
+  final previous = <String, List<String>>{};
+  for (final other in all) {
+    if (other.state == CopyState.withdrawn && other.replacedBy != null) {
+      (previous[other.replacedBy!] ??= []).add(other.id);
+    }
+  }
+  final seen = {copy.id};
+  final pending = [copy.id];
+  while (pending.isNotEmpty) {
+    for (final id in previous[pending.removeLast()] ?? const <String>[]) {
+      if (seen.add(id)) pending.add(id);
+    }
+  }
   return [
     for (final other in all)
-      if (other.state == CopyState.withdrawn &&
-          _followed(other, byId).replacedBy == copy.id)
-        other.id,
+      if (other.id != copy.id && seen.contains(other.id)) other.id,
   ];
 }
+
+/// A deleted draft can be created again with the same revision.
+bool sameCopy(QuranCopy before, QuranCopy? now) =>
+    now != null &&
+    before.id == now.id &&
+    before.revision == now.revision &&
+    before.updatedAt == now.updatedAt &&
+    before.state == now.state &&
+    before.publishedAt == now.publishedAt &&
+    before.withdrawnAt == now.withdrawnAt &&
+    before.review == now.review &&
+    before.sha256 == now.sha256 &&
+    before.replacedBy == now.replacedBy &&
+    before.replacementComing == now.replacementComing &&
+    before.sameContent(now.content);

@@ -26,6 +26,7 @@ Future<bool> askToConfirm(
   required List<String> lines,
   required String yes,
   String no = 'Cancel',
+  List<Widget> Function(BuildContext)? extra,
 }) async {
   final answer = await showDialog<bool>(
     context: context,
@@ -38,7 +39,10 @@ Future<bool> askToConfirm(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             spacing: 12,
-            children: [for (final line in lines) Text(line)],
+            children: [
+              for (final line in lines) Text(line),
+              if (extra != null) ...extra(context),
+            ],
           ),
         ),
       ),
