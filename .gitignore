@@ -48,3 +48,6 @@ app.*.map.json
 .idea/
 *.iml
 config/*.local.json
+
+# Copied from the local Flutter by scripts.sh.
+assets/fonts/Roboto-*.ttf

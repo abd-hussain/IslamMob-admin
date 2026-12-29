@@ -4,19 +4,16 @@ import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:islam_mob_admin/fonts.dart';
 import 'package:islam_mob_admin/health.dart';
 import 'package:islam_mob_admin/main.dart';
 import 'package:islam_mob_admin/settings.dart';
+import 'package:islam_mob_admin/transport.dart';
 
-const development = PanelSettings(
-  environment: 'development',
-  api: 'http://localhost:8000',
-);
-const production = PanelSettings(
-  environment: 'production',
-  api: 'https://api.example.org',
-);
-const notBuilt = 'Sign-in is not built yet.';
+import 'pretend_server.dart';
+
+/// Only the sign-in page has it.
+final signInPage = find.byKey(const Key('password'));
 
 PanelSettings fromFile(String path) {
   final json = jsonDecode(File(path).readAsStringSync()) as Map;
@@ -31,21 +28,14 @@ void main() {
     testWidgets('built without settings, the panel is blocked and asks nobody', (
       tester,
     ) async {
-      var asked = false;
-      await tester.pumpWidget(
-        AdminApp(
-          serverEnvironment: (_) async {
-            asked = true;
-            return 'development';
-          },
-        ),
-      );
+      final server = PretendServer();
+      await tester.pumpWidget(AdminApp(send: server.send));
       await tester.pumpAndSettle();
 
       expect(find.textContaining('ENVIRONMENT is not set.'), findsOneWidget);
-      expect(find.text(notBuilt), findsNothing);
+      expect(signInPage, findsNothing);
       expect(find.text('DEVELOPMENT'), findsNothing);
-      expect(asked, isFalse);
+      expect(server.requests, isEmpty);
     });
 
     test('missing and invalid values are refused', () {
@@ -86,12 +76,16 @@ void main() {
       expect(settings.problem(release: false), isNotNull);
     });
 
-    test('the health address has one slash', () {
+    test('a route address has one slash', () {
       const settings = PanelSettings(
         environment: 'development',
         api: 'http://localhost:8000/',
       );
       expect('${settings.healthUrl}', 'http://localhost:8000/health');
+      expect(
+        '${settings.url('/v1/admin/login')}',
+        'http://localhost:8000/v1/admin/login',
+      );
     });
 
     test('each config file names its own environment', () {
@@ -111,57 +105,46 @@ void main() {
       testWidgets('the same ${settings.environment} opens with its bar', (
         tester,
       ) async {
-        Uri? asked;
+        final server = PretendServer(environment: settings.environment);
         await tester.pumpWidget(
-          AdminApp(
-            settings: settings,
-            release: false,
-            serverEnvironment: (url) async {
-              asked = url;
-              return settings.environment;
-            },
-          ),
+          AdminApp(settings: settings, release: false, send: server.send),
         );
         await tester.pumpAndSettle();
 
-        expect(asked, settings.healthUrl);
+        expect(server.requests.single.url, settings.healthUrl);
+        expect(server.requests.single.headers, isEmpty);
         expect(find.text(settings.environment.toUpperCase()), findsOneWidget);
-        expect(find.text(notBuilt), findsOneWidget);
+        expect(signInPage, findsOneWidget);
+        expect(
+          tester.widget<Title>(find.byType(Title)).title,
+          startsWith(settings.environment.toUpperCase()),
+        );
       });
     }
 
-    for (final (settings, server) in [
+    for (final (settings, other) in [
       (development, 'production'),
       (production, 'development'),
     ]) {
-      testWidgets('a $server server blocks a ${settings.environment} panel', (
+      testWidgets('a $other server blocks a ${settings.environment} panel', (
         tester,
       ) async {
+        final server = PretendServer(environment: other);
         await tester.pumpWidget(
-          AdminApp(
-            settings: settings,
-            release: false,
-            serverEnvironment: (_) async => server,
-          ),
+          AdminApp(settings: settings, release: false, send: server.send),
         );
         await tester.pumpAndSettle();
 
         expect(find.textContaining('Wrong server.'), findsOneWidget);
-        expect(find.text(notBuilt), findsNothing);
+        expect(signInPage, findsNothing);
+        expect(find.text(settings.environment.toUpperCase()), findsOneWidget);
       });
     }
 
     testWidgets('no answer shows Retry, and Retry asks again', (tester) async {
-      var tries = 0;
+      final server = PretendServer()..down = true;
       await tester.pumpWidget(
-        AdminApp(
-          settings: development,
-          release: false,
-          serverEnvironment: (_) async {
-            if (++tries == 1) throw StateError('secret detail');
-            return 'development';
-          },
-        ),
+        AdminApp(settings: development, release: false, send: server.send),
       );
       await tester.pumpAndSettle();
 
@@ -170,28 +153,27 @@ void main() {
         findsOneWidget,
       );
       expect(find.textContaining('secret detail'), findsNothing);
-      expect(find.text(notBuilt), findsNothing);
+      expect(signInPage, findsNothing);
 
+      server.down = false;
       await tester.tap(find.text('Retry'));
       await tester.pumpAndSettle();
 
-      expect(tries, 2);
-      expect(find.text(notBuilt), findsOneWidget);
+      expect(server.routes, ['GET /health', 'GET /health']);
+      expect(signInPage, findsOneWidget);
     });
 
     testWidgets('a silent server stops loading after 10 seconds', (
       tester,
     ) async {
+      final server = PretendServer()
+        ..answers['GET /health'] = () => Completer<ApiResponse>().future;
       await tester.pumpWidget(
-        AdminApp(
-          settings: development,
-          release: false,
-          serverEnvironment: (_) => Completer<String>().future,
-        ),
+        AdminApp(settings: development, release: false, send: server.send),
       );
       await tester.pump(const Duration(seconds: 9));
       expect(find.byType(CircularProgressIndicator), findsOneWidget);
-      expect(find.text(notBuilt), findsNothing);
+      expect(signInPage, findsNothing);
 
       await tester.pump(const Duration(seconds: 2));
       await tester.pump();
@@ -199,18 +181,19 @@ void main() {
     });
 
     testWidgets('the bar stays above a dialog', (tester) async {
+      final server = PretendServer(environment: 'production');
       await tester.pumpWidget(
-        AdminApp(
-          settings: production,
-          release: true,
-          serverEnvironment: (_) async => 'production',
-        ),
+        AdminApp(settings: production, release: true, send: server.send),
       );
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byKey(const Key('email')), email);
+      await tester.enterText(signInPage, password);
+      await tester.tap(find.text('Sign in'));
       await tester.pumpAndSettle();
 
       unawaited(
         showDialog<void>(
-          context: tester.element(find.text(notBuilt)),
+          context: tester.element(find.text('Sign out')),
           builder: (_) => const AlertDialog(content: Text('Sure?')),
         ),
       );
@@ -241,6 +224,41 @@ void main() {
           reason: body,
         );
       }
+    });
+  });
+
+  group('nothing loads from Google', () {
+    test('the web files point at the panel\'s own address', () {
+      final bootstrap = File('web/flutter_bootstrap.js').readAsStringSync();
+      expect(bootstrap, contains('canvasKitBaseUrl: "canvaskit/"'));
+      expect(bootstrap, contains('fontFallbackBaseUrl: "fonts-fallback/"'));
+      for (final path in ['web/index.html', 'web/flutter_bootstrap.js']) {
+        expect(
+          File(path).readAsStringSync(),
+          isNot(matches(RegExp('https?://|gstatic|googleapis'))),
+          reason: path,
+        );
+      }
+    });
+
+    test('the start command and GitHub build without the web copy', () {
+      for (final path in ['scripts.sh', '.github/workflows/check.yml']) {
+        expect(
+          File(path).readAsStringSync(),
+          contains('--no-web-resources-cdn'),
+          reason: path,
+        );
+      }
+    });
+
+    test('the font files are sorted into their families', () {
+      expect(fontFamilyOf('assets/fonts/Roboto-Bold.ttf'), 'Roboto');
+      expect(
+        fontFamilyOf('assets/fonts/NotoSansArabic-Regular.ttf'),
+        arabicFamily,
+      );
+      expect(fontFamilyOf('assets/fonts/README.md'), isNull);
+      expect(fontFamilyOf('fonts/MaterialIcons-Regular.otf'), isNull);
     });
   });
 }

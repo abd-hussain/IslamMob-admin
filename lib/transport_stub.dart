@@ -1,3 +1,5 @@
+import 'transport.dart';
+
 /// Outside a browser there is no panel: tests pass their own function.
-Future<String> fetchServerEnvironment(Uri health) async =>
+Future<ApiResponse> sendRequest(ApiRequest request) async =>
     throw UnsupportedError('The panel runs in a browser only.');
