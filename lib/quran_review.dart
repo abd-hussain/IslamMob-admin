@@ -463,11 +463,18 @@ class _QuranReviewPageState extends State<QuranReviewPage> {
           alignment: Alignment.centerLeft,
           child: FilledButton(
             onPressed: () async {
-              await openAction(context, widget.api, CopyAction.withdraw, copy, [
-                for (final c in _all)
-                  if (c.id == copy.id) copy else c,
-              ]);
-              if (mounted) Navigator.of(context).pop();
+              final saved = await openAction(
+                context,
+                widget.api,
+                CopyAction.withdraw,
+                copy,
+                [
+                  for (final c in _all)
+                    if (c.id == copy.id) copy else c,
+                ],
+              );
+              // Left without saving: the result and its warnings stay.
+              if (saved && mounted) Navigator.of(context).pop();
             },
             child: const Text('Yes, withdraw a wrong copy'),
           ),

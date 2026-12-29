@@ -403,6 +403,177 @@ void main() {
     });
   }
 
+  testWidgets('production Firebase steps keep naming every copy withdrawn', (
+    tester,
+  ) async {
+    final server = serverWith([
+      one('published'),
+      copyJson('also', state: 'published', name: 'Also wrong', review: passed),
+      copyJson('third', state: 'hidden', name: 'Third', review: passed),
+    ]);
+    Finder hideAll(String ids) =>
+        find.textContaining('set hidden to true: $ids.');
+    await start(tester, server, withdraw, live: true);
+    await tap(tester, find.byKey(const Key('peer-also-true')));
+    await tap(tester, find.byKey(const Key('peer-third-true')));
+    await confirmStep(tester, withdraw);
+    await yes(tester);
+    expect(find.textContaining('fieldName one, set hidden'), findsOneWidget);
+
+    await press(tester, 'Still to withdraw: also');
+    expect(find.textContaining('Already withdrawn: one.'), findsOneWidget);
+    await confirmStep(tester, withdraw);
+    await yes(tester);
+    expect(hideAll('one, also'), findsOneWidget);
+
+    await press(tester, 'Still to withdraw: third');
+    expect(find.textContaining('Already withdrawn: one, also.'), findsOneWidget);
+    await confirmStep(tester, withdraw);
+    await yes(tester);
+    expect(hideAll('one, also, third'), findsOneWidget);
+  });
+
+  for (final refused in [true, false]) {
+    testWidgets('a second withdrawal that fails keeps the first step, '
+        'refused: $refused', (tester) async {
+      final server = serverWith([
+        one('published'),
+        copyJson('also', state: 'published', name: 'Also wrong', review: passed),
+        copyJson('third', state: 'published', name: 'Third', review: passed),
+      ]);
+      server.answers['POST /v1/admin/mushafs/also/withdraw'] = () {
+        if (refused) {
+          server.copies['also']!['revision'] = 9;
+          return reply(409, {'detail': 'Changed'});
+        }
+        server.down = true;
+        throw StateError('lost');
+      };
+      await start(tester, server, withdraw, live: true);
+      await tap(tester, find.byKey(const Key('peer-also-true')));
+      await tap(tester, find.byKey(const Key('peer-third-true')));
+      await confirmStep(tester, withdraw);
+      await yes(tester);
+      await press(tester, 'Still to withdraw: also');
+      await confirmStep(tester, withdraw);
+      await yes(tester);
+      if (!refused) {
+        server.down = false;
+        await press(tester, 'Retry');
+      }
+      expect(find.text('Continue'), findsNothing);
+      expect(find.textContaining('Already withdrawn: one.'), findsOneWidget);
+      expect(find.textContaining('fieldName one, set hidden'), findsOneWidget);
+      await press(tester, 'Back');
+      // An unclear answer is not called "not withdrawn".
+      expect(
+        find.text(
+          refused
+              ? 'Not withdrawn yet: also, third. Phones keep it. Leave anyway?'
+              : 'Not withdrawn yet: third. Phones keep it. '
+                    'Check also: it may not be withdrawn. Leave anyway?',
+        ),
+        findsOneWidget,
+      );
+    });
+  }
+
+  testWidgets('an unclear first answer still names the other copies', (
+    tester,
+  ) async {
+    final server = serverWith([
+      one('published'),
+      copyJson('also', state: 'published', name: 'Also wrong', review: passed),
+    ]);
+    server.answers['POST $path/withdraw'] = () {
+      server.down = true;
+      throw StateError('lost');
+    };
+    await start(tester, server, withdraw);
+    await tap(tester, find.byKey(const Key('peer-also-true')));
+    await confirmStep(tester, withdraw);
+    await yes(tester);
+    server.down = false;
+    await press(tester, 'Retry');
+    const warning =
+        'Not withdrawn yet: also. Phones keep it. '
+        'Check one: it may not be withdrawn. Leave anyway?';
+    await press(tester, 'Back');
+    expect(find.text(warning), findsOneWidget);
+    await press(tester, 'Stay');
+    await press(tester, 'Sign out');
+    expect(find.text(warning), findsOneWidget);
+    await press(tester, 'Stay');
+    expect(count(server, 'POST $path/withdraw'), 1);
+  });
+
+  for (final (name, state, other, last) in [
+    ('the only published copy', 'published', null, true),
+    ('one of two published copies', 'published', 'published', false),
+    ('a hidden copy', 'hidden', 'published', false),
+    ('a hidden copy with nothing published', 'hidden', null, false),
+  ]) {
+    testWidgets('withdrawing $name says if apps show none', (tester) async {
+      final server = serverWith([
+        one(state),
+        if (other != null)
+          copyJson('fix', name: 'Fix', state: other, file: '2', review: passed),
+      ]);
+      await start(tester, server, withdraw);
+      await confirmStep(tester, withdraw);
+      expect(find.text(permanent), findsOneWidget);
+      expect(
+        find.text('Apps show no Quran copies.'),
+        last ? findsOneWidget : findsNothing,
+      );
+    });
+  }
+
+  testWidgets('the review result stays until a withdrawal is saved', (
+    tester,
+  ) async {
+    final server = serverWith([copyJson('one', state: 'published')]);
+    await openReview(tester, server, settings: production);
+    await judge(tester, 'Failed', pages: false);
+    await record(tester);
+    await yes(tester);
+    const offer = 'Yes, withdraw a wrong copy';
+    const recorded = 'Recorded for one: Failed on 2026-01-05.';
+
+    // Left without choosing anything.
+    await press(tester, offer);
+    await press(tester, 'Back');
+    expect(find.text(recorded), findsOneWidget);
+    expect(find.textContaining('Now Firebase, by hand'), findsOneWidget);
+
+    // Cancelled at the last question, then left.
+    await press(tester, offer);
+    await confirmStep(tester, withdraw);
+    await press(tester, 'Cancel');
+    await press(tester, 'Back');
+    await press(tester, 'Leave');
+    expect(find.text(recorded), findsOneWidget);
+
+    // Refused by the server, then left.
+    server.answers['POST $path/withdraw'] = () =>
+        reply(409, {'detail': 'Not now'});
+    await press(tester, offer);
+    await confirmStep(tester, withdraw);
+    await yes(tester);
+    await press(tester, 'Back');
+    await press(tester, 'Leave');
+    expect(find.text(recorded), findsOneWidget);
+    expect(server.copies['one']!['state'], 'hidden');
+
+    server.answers.clear();
+    await press(tester, offer);
+    await confirmStep(tester, withdraw);
+    await yes(tester);
+    await press(tester, 'Back');
+    expect(find.text(recorded), findsNothing);
+    expect(find.text('Update replacement'), findsOneWidget);
+  });
+
   testWidgets('failed first review offers withdrawal immediately', (
     tester,
   ) async {

@@ -25,7 +25,14 @@ enum CopyAction {
 
 enum _Choice { ready, coming, gone }
 
-Future<void> openAction(
+/// Only a copy that apps are shown now can be the last one they are shown.
+bool _lastShown(QuranCopy copy, List<QuranCopy> all) =>
+    copy.state == CopyState.published &&
+    all.where((c) => c.state == CopyState.published).length == 1;
+
+/// True if the page saved something before it was closed. False also when an
+/// answer was unclear and could not be checked.
+Future<bool> openAction(
   BuildContext context,
   Api api,
   CopyAction action,
@@ -33,11 +40,14 @@ Future<void> openAction(
   List<QuranCopy> all, {
   String? hiding,
 }) async {
+  var saved = false;
   await Navigator.of(context).push(
     MaterialPageRoute<void>(
-      builder: (_) => _ActionPage(api, action, copy, all, hiding),
+      builder: (_) =>
+          _ActionPage(api, action, copy, all, hiding, () => saved = true),
     ),
   );
+  return saved;
 }
 
 /// A failed first review of an import has the same effect as Hide. Opening
@@ -57,8 +67,7 @@ Future<bool> confirmHiding(
     where: whereFor(api.settings, copy.id),
     lines: [
       ...lines,
-      if (all.where((c) => c.state == CopyState.published).length == 1)
-        'Apps show no Quran copies.',
+      if (_lastShown(copy, all)) 'Apps show no Quran copies.',
       if (left.isNotEmpty) ...[
         'Phones will have no correction to download and will say the fix is coming.',
         'Affected copies: ${left.join(', ')}. You can choose another correction '
@@ -91,13 +100,21 @@ Future<bool> confirmHiding(
 }
 
 class _ActionPage extends StatefulWidget {
-  const _ActionPage(this.api, this.action, this.copy, this.all, this.hiding);
+  const _ActionPage(
+    this.api,
+    this.action,
+    this.copy,
+    this.all,
+    this.hiding,
+    this.onSaved,
+  );
 
   final Api api;
   final CopyAction action;
   final QuranCopy copy;
   final List<QuranCopy> all;
   final String? hiding;
+  final VoidCallback onSaved;
 
   @override
   State<_ActionPage> createState() => _ActionPageState();
@@ -117,6 +134,9 @@ class _ActionPageState extends State<_ActionPage> {
   // Selecting another copy never sends a request for it. Each gets its own
   // replacement choice, displayed revision and irreversible confirmation.
   final _decisions = <String, bool>{};
+  // Every copy withdrawn on this page. Each needs its Firebase step, so all
+  // stay named while the next one is open.
+  final _withdrawn = <String>[];
   bool _busy = false;
   bool _closed = false;
   bool _done = false;
@@ -148,14 +168,29 @@ class _ActionPageState extends State<_ActionPage> {
   );
 
   /// Copies with the same PDF that the founder said to withdraw too, and has
-  /// not withdrawn yet. Only once this page has moved past the first one.
+  /// not withdrawn yet. Only once the first one was saved, or when this page
+  /// can go no further.
   List<String> get _leftToWithdraw => [
-    if (_done || _copy.id != widget.copy.id)
+    if (_done || _closed || _copy.id != widget.copy.id)
       for (final c in _all)
         if (_decisions[c.id] == true &&
+            !(_unknown && c.id == _copy.id) &&
             (c.state == CopyState.published || c.state == CopyState.hidden))
           c.id,
   ];
+
+  /// Said before the page is left, when more is lost than typed input.
+  String? get _leaveWarning {
+    final left = _leftToWithdraw;
+    final unsure = _unknown && action == CopyAction.withdraw;
+    if (left.isEmpty && !unsure) return null;
+    return [
+      if (left.isNotEmpty)
+        'Not withdrawn yet: ${left.join(', ')}. Phones keep it.',
+      if (unsure) 'Check ${_copy.id}: it may not be withdrawn.',
+      'Leave anyway?',
+    ].join(' ');
+  }
 
   Iterable<QuranCopy> get _targets => _all.where(
     (c) =>
@@ -228,6 +263,8 @@ class _ActionPageState extends State<_ActionPage> {
             'Phones will delete this Quran copy. This cannot be undone.'
           else
             'This changes only the replacement. The withdrawal is permanent.',
+          if (action == CopyAction.withdraw && _lastShown(_copy, _all))
+            'Apps show no Quran copies.',
           switch (_choice!) {
             _Choice.ready => 'Phones will be offered $_target.',
             _Choice.coming => 'Phones will say the fix is coming.',
@@ -359,6 +396,8 @@ class _ActionPageState extends State<_ActionPage> {
     ];
     _message = null;
     _done = true;
+    if (action == CopyAction.withdraw) _withdrawn.add(_copy.id);
+    widget.onSaved();
   }
 
   Future<void> _send() async {
@@ -406,16 +445,15 @@ class _ActionPageState extends State<_ActionPage> {
 
   @override
   Widget build(BuildContext context) {
-    final left = _leftToWithdraw;
+    final production = api.settings.environment == 'production';
+    final warning = _leaveWarning;
     final typed =
         !_done &&
         (_position.text.isNotEmpty || _choice != null || _decisions.isNotEmpty);
     return LeaveGuard(
       busy: _busy,
-      dirty: typed || left.isNotEmpty,
-      warning: left.isEmpty
-          ? null
-          : 'Not withdrawn yet: ${left.join(', ')}. Phones keep it. Leave anyway?',
+      dirty: typed || warning != null,
+      warning: warning,
       where: _where,
       child: Scaffold(
         appBar: AppBar(
@@ -437,6 +475,11 @@ class _ActionPageState extends State<_ActionPage> {
                 ..._receipt()
               else ...[
                 Text('${_copy.state.label} · revision ${_copy.revision}'),
+                if (production && _withdrawn.isNotEmpty)
+                  Text(
+                    'Already withdrawn: ${_withdrawn.join(', ')}.\n\n'
+                    '${_firebase(action, _withdrawn)}',
+                  ),
                 if (action == CopyAction.move)
                   SizedBox(
                     width: 350,
@@ -461,10 +504,10 @@ class _ActionPageState extends State<_ActionPage> {
                       color: Theme.of(context).colorScheme.error,
                     ),
                   ),
-                if (_unknown && api.settings.environment == 'production')
+                if (_unknown && production)
                   Text(
                     'Go back and check the copy. Only if it was saved:\n\n'
-                    '${_firebase(action, _copy.id)}',
+                    '${_firebase(action, [_copy.id])}',
                   ),
                 if (_busy)
                   const Text('Checking with the server…')
@@ -579,7 +622,12 @@ class _ActionPageState extends State<_ActionPage> {
       CopyAction.replace => 'Replacement updated.',
     }, style: Theme.of(context).textTheme.titleMedium),
     if (api.settings.environment == 'production')
-      Text(_firebase(action, _copy.id))
+      Text(
+        _firebase(
+          action,
+          action == CopyAction.withdraw ? _withdrawn : [_copy.id],
+        ),
+      )
     else
       const Text('Never copy development test copies to Firebase.'),
     for (final c in _peers.where((c) => _decisions[c.id] == true))
@@ -595,7 +643,13 @@ class _ActionPageState extends State<_ActionPage> {
   ];
 }
 
-String _firebase(CopyAction action, String id) {
+/// [ids] holds more than one only after several withdrawals.
+String _firebase(CopyAction action, List<String> ids) {
+  final id = ids.join(', ');
+  final hide = ids.length == 1
+      ? 'If quran_prints has fieldName $id, set hidden to true.'
+      : 'For each of these that quran_prints has as a fieldName, set hidden '
+            'to true: $id.';
   final step = switch (action) {
     CopyAction.publish || CopyAction.republish =>
       'Check quran_prints for fieldName $id. If it exists, verify it and set '
@@ -604,8 +658,7 @@ String _firebase(CopyAction action, String id) {
           'docs/api.md), page numbers as numbers and hidden true until checked. Then set hidden to false. One wrong type empties '
           'the whole list in 2.1.0.',
     CopyAction.hide || CopyAction.withdraw || CopyAction.replace =>
-      'If quran_prints has fieldName $id, set hidden to true. '
-          'Version 2.1.0 keeps downloads.',
+      '$hide Version 2.1.0 keeps downloads.',
     CopyAction.move => 'Leave the order alone. Firebase has no position field.',
     CopyAction.delete => 'Leave Firebase documents and files in place.',
   };
