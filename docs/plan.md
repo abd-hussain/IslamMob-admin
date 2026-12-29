@@ -30,7 +30,7 @@
 
 **Columns:** position, preview, name, ID, language, size, state, review, updated.
 
-**Open a copy:** preview, PDF (`GET /v1/files/{name}`), page lists.
+**Open a copy:** preview, riwayah ("Not entered" until typed), PDF with its size (`GET /v1/files/{name}`), page lists.
 
 **States:** `draft`: edit, review, delete. `checked`: also publish. `published`: move, hide, withdraw. `hidden`: move, review, republish, withdraw. `withdrawn`: permanent, only position and replacement details can change.
 
@@ -50,7 +50,9 @@ Before Hide or a `failed` review that would hide a copy, reload the list. Follow
 **Add or edit:**
 
 - `POST /v1/admin/files` (PDF, or JPEG/PNG/WebP preview): its `name` fills `pdf_file` or `preview_file`.
-- `PUT /v1/admin/mushafs/{id}` needs all eight: `name`, `description`, `language` (`ar`/`en`), `preview_file`, `pdf_file`, both page lists, `position` (1–1000). Imported empty description or preview may stay.
+- `PUT /v1/admin/mushafs/{id}` needs eight fields: `name`, `description`, `language` (`ar`/`en`), `preview_file`, `pdf_file`, both page lists, `position` (1–1000). Imported empty description or preview may stay.
+- `riwayah`, the ninth: 1 to 100 characters, or `null` when the box is empty. Never guessed.
+- A `hidden` copy: only the riwayah can be edited. To change a published one: hide, save, record the review, publish.
 - Page lists are pasted JSON: keys `quranSorahName1`–`quranSorahName114` and `1`–`30`; whole pages from 1, never going back.
 - New ID: unused, 3–40 of `a-z 0-9 _ -`, starting with letter or digit.
 - Editing anything but `position` removes the review.

@@ -100,6 +100,12 @@ class QuranCopyPage extends StatelessWidget {
                 icon: const Icon(Icons.edit),
                 label: const Text('Edit'),
               ),
+            if (copy.canEditRiwayah)
+              FilledButton.tonalIcon(
+                onPressed: () => _edit(context, copy, all, reload),
+                icon: const Icon(Icons.edit),
+                label: const Text('Edit the riwayah'),
+              ),
             if (copy.canReview)
               FilledButton.tonalIcon(
                 onPressed: () => _review(context, copy, all, reload),
@@ -123,6 +129,11 @@ class QuranCopyPage extends StatelessWidget {
           const Text(
             'This copy was published, so its file, pages and texts never '
             'change. Add a correction as a new copy.',
+          ),
+        if (copy.state == CopyState.published)
+          const Text(
+            'To enter or change the riwayah, hide the copy first. Then save it, '
+            'record the review and publish.',
           ),
         if (copy.state == CopyState.published && copy.review != null)
           const Text('Hide this copy before recording a new review.'),
@@ -245,6 +256,7 @@ class QuranCopyPage extends StatelessWidget {
         if (copy.state == CopyState.withdrawn) ..._withdrawal(copy, all),
         _Fact('ID', Text(copy.id)),
         _Fact('Language', Text(languageName(copy.language))),
+        _Fact('Riwayah', riwayahText(copy)),
         _Fact('Position', Text('${copy.position} (lower is shown first)')),
         _Fact(
           'Review',
