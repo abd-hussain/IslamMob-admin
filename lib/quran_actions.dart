@@ -493,7 +493,6 @@ class _ActionPageState extends State<_ActionPage> {
                         labelText: 'New position (1–1000)',
                         helperText:
                             'Now ${_copy.position}. Lower is first. Ties follow ID.',
-                        border: const OutlineInputBorder(),
                       ),
                     ),
                   ),

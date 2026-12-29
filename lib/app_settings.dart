@@ -67,10 +67,14 @@ class AppSettingsPage extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text(
-              'Version 2.1.0 of the app reads Firebase, not this server: '
-              'saving here does not reach it.'
-              '${production ? '' : ' Never copy development values to Firebase.'}',
+            // As wide as the two cards under it.
+            ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 864),
+              child: InfoNote(
+                'Version 2.1.0 of the app reads Firebase, not this server: '
+                'saving here does not reach it.'
+                '${production ? '' : ' Never copy development values to Firebase.'}',
+              ),
             ),
             const SizedBox(height: 24),
             Wrap(

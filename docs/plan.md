@@ -2,7 +2,7 @@
 
 **No app reads this server yet. Version 2.1.0 reads only Firebase.** All panel routes, including files and Quran copies, are built on the development server.
 
-**Sign-in:** only you, with an email and password made on the Mac (`./scripts.sh create-admin`). `POST /v1/admin/login`, `/logout`. Token in memory, 8 hours.
+**Sign-in:** only you, with an email and password made on the Mac (`./scripts.sh create-admin`). `POST /v1/admin/login`, `/logout`. Token in memory, 8 hours. The password can be shown; a wrong one empties the box and leaves the cursor in it.
 
 ## Every page
 

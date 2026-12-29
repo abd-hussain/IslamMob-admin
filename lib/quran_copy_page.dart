@@ -171,7 +171,7 @@ class QuranCopyPage extends StatelessWidget {
           children: [
             Row(
               children: [
-                const Expanded(child: Text(firebaseNote)),
+                const Expanded(child: InfoNote(firebaseNote)),
                 const SizedBox(width: 16),
                 OutlinedButton(onPressed: reload, child: const Text('Reload')),
               ],

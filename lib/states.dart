@@ -12,6 +12,37 @@ TextDirection directionOf(String text) {
       : TextDirection.ltr;
 }
 
+/// Something to know before using a page, set apart from what can be changed.
+class InfoNote extends StatelessWidget {
+  const InfoNote(this.message, {super.key});
+
+  final String message;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+      decoration: BoxDecoration(
+        color: colors.secondaryContainer,
+        borderRadius: BorderRadius.circular(10),
+      ),
+      child: Row(
+        children: [
+          Icon(Icons.info_outline, color: colors.onSecondaryContainer),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Text(
+              message,
+              style: TextStyle(color: colors.onSecondaryContainer),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
 /// A message in the middle of the page, with an optional button.
 class Notice extends StatelessWidget {
   const Notice(this.message, {super.key, this.action, this.onAction});
