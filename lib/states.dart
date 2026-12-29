@@ -96,8 +96,11 @@ class _LoadViewState<T> extends State<LoadView<T>> {
     }
   }
 
+  // The page listens only when it is drawn again, and a server that is off can
+  // fail before that. `ignore` keeps that from counting as an error nobody
+  // caught; the page still gets it.
   void _reload() => setState(() {
-    _data = _load();
+    _data = _load()..ignore();
   });
 
   @override

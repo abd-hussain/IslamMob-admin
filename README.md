@@ -10,7 +10,17 @@ You need two Terminal windows. To go into a folder, type `cd ` (with a space), d
 
 ### Only the first time
 
-1. **The server.** In a window inside `IslamMob-backend`:
+1. **Get the panel.** It is on the development version, `dev`. Type these in a window inside `IslamMob-backend`, and again in a window inside `IslamMob-admin`:
+
+   ```bash
+   git fetch
+   git switch dev
+   git pull
+   ```
+
+   If one of them shows an error, stop there. Later, `git pull` in both folders gets the newest version.
+
+2. **The server.** In a window inside `IslamMob-backend`:
 
    ```bash
    cp -n .env.example .env
@@ -25,7 +35,7 @@ You need two Terminal windows. To go into a folder, type `cd ` (with a space), d
 
    The password needs at least 12 characters. Nothing shows while you type it.
 
-2. **Arabic letters.** Without them, Arabic shows as empty boxes. Open [Noto Sans Arabic](https://fonts.google.com/noto/specimen/Noto+Sans+Arabic), press **Get font**, then **Download all**, and open the downloaded zip. Copy `NotoSansArabic-Regular.ttf` (in its `static` folder) and `OFL.txt` (its licence) into `IslamMob-admin/assets/fonts/`.
+3. **Arabic letters.** Without them, Arabic shows as empty boxes. Open [Noto Sans Arabic](https://fonts.google.com/noto/specimen/Noto+Sans+Arabic), press **Get font**, then **Download all**, and open the downloaded zip. Copy `NotoSansArabic-Regular.ttf` (in its `static` folder) and `OFL.txt` (its licence) into `IslamMob-admin/assets/fonts/`.
 
 ### Every time
 
@@ -49,28 +59,39 @@ Before you add a real Quran copy by hand, copy what Firebase has to the server (
 | "Your sign-in ended" | Sign in again. It lasts 8 hours, and reloading the browser signs you out |
 | "This panel is not set up" | You started `prod`. Use `bash scripts.sh start` |
 
-## Try it safely
+## Practice run with made-up files
 
-This uses an empty, throwaway server with made-up files, so nothing you have is touched. No PostgreSQL or password file is needed.
+This is meant to give you an empty, throwaway server for made-up files. **Nobody has run these steps with the real server yet, so don't count on them being safe.** If your development data matters to you, first run `./scripts.sh backup` inside `IslamMob-backend`.
 
-Window 1, inside `IslamMob-backend` (stop the server first if it runs):
+Window 1, inside `IslamMob-backend` (stop the server first if it runs). Type every command of this part in this same window: a new window forgets these lines and uses your usual development data.
 
 ```bash
 mkdir -p ~/IslamMob-trial
-export ISLAMMOB_DATABASE_URL="sqlite:///$HOME/IslamMob-trial/trial.db"
+export ISLAMMOB_ENVIRONMENT=development
+export ISLAMMOB_DATABASE_URL="sqlite:///$HOME/IslamMob-trial/trial_dev"
 export ISLAMMOB_FILES_DIR="$HOME/IslamMob-trial/files_dev"
 export ISLAMMOB_ADMIN_ORIGINS="http://localhost:8100"
-./scripts.sh create-admin
-./scripts.sh start
 ```
+
+Then make a sign-in for practice only, with a made-up email and password:
+
+```bash
+./scripts.sh create-admin
+```
+
+When it has finished, type `ls ~/IslamMob-trial`. It must show `trial_dev`. If it doesn't, stop: the server is using something else. If it does, type `./scripts.sh start`.
 
 Start window 2 as usual, open the panel and try:
 
 1. Type a wrong password, then the right one.
-2. **App settings:** write `2.1.0` in both boxes of iOS, press **Save iOS**, type `2.1.0`, press **Force update**.
-3. **Quran copies → Add a copy:** ID `trial_copy`, any name and description, a language, any harmless picture, and the PDF `docs/trial/TEST-ONLY.pdf`. Open `docs/trial/surah-pages.json` and `juz-pages.json` in TextEdit and paste each into its box. Position `1`. **Save as draft**.
-4. **Open the PDF**. Then **Record the review** (Passed, today's date, tick the box), **Publish**, and **Withdraw a wrong copy** (No replacement).
-5. **Server off:** press **Back** to the list, press Ctrl+C in window 1, then **Reload** in the panel. It should say there is no answer.
+2. On **App settings**, write `2.1.0` in both boxes of iOS, press **Save iOS**, type `2.1.0`, press **Force update**.
+3. Press **Quran copies** on the left, then **Add a copy**. Write the ID `trial_copy` and any name and description. Choose **Arabic**, any harmless picture, and the PDF `docs/trial/TEST-ONLY.pdf`. Open `docs/trial/surah-pages.json` and `juz-pages.json` in TextEdit and paste each into its box. Position `1`. Press **Save as draft**. The page of the new copy opens.
+4. On that page:
+   - Press **Open the PDF**, then come back to the panel.
+   - Press **Record the review**. Choose **Passed**, write today's date as year-month-day, tick the box and press **Record the result**. It asks once more: press **Record Passed**. Then press **Back to the copy**.
+   - Press **Publish**, and **Publish** again when it asks. Then press **Back**.
+   - Press **Withdraw a wrong copy**, choose **No replacement** and press **Continue**. It asks once more: press **Withdraw trial_copy**. Then press **Back**.
+5. **Server off:** press the arrow at the top left to see the list. Press Ctrl+C in window 1, then **Reload** in the panel. It should say there is no answer.
 6. **Sign-in ended:** in window 1 run `./scripts.sh create-admin`, then `./scripts.sh start`. Press **Retry** in the panel. It asks you to sign in again, then shows the page.
 
 **Afterwards:** stop both, close window 1 (so it forgets the throwaway settings) and put the `IslamMob-trial` folder of your home folder in the Bin.
