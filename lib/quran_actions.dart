@@ -120,6 +120,8 @@ class _ActionPageState extends State<_ActionPage> {
   bool _busy = false;
   bool _closed = false;
   bool _done = false;
+  // A request went out, and the panel could not find out whether it was saved.
+  bool _unknown = false;
   String? _message;
 
   @override
@@ -144,6 +146,16 @@ class _ActionPageState extends State<_ActionPage> {
   Iterable<QuranCopy> get _peers => _shared.where(
     (c) => c.state == CopyState.published || c.state == CopyState.hidden,
   );
+
+  /// Copies with the same PDF that the founder said to withdraw too, and has
+  /// not withdrawn yet. Only once this page has moved past the first one.
+  List<String> get _leftToWithdraw => [
+    if (_done || _copy.id != widget.copy.id)
+      for (final c in _all)
+        if (_decisions[c.id] == true &&
+            (c.state == CopyState.published || c.state == CopyState.hidden))
+          c.id,
+  ];
 
   Iterable<QuranCopy> get _targets => _all.where(
     (c) =>
@@ -254,7 +266,8 @@ class _ActionPageState extends State<_ActionPage> {
       return false;
     }
     if (!same) {
-      _decisions.clear();
+      // A "yes" is kept, so that leaving still names a copy left to withdraw.
+      _decisions.removeWhere((_, yes) => !yes);
       _target = null;
       _message = 'The list changed. Check it again before continuing.';
     }
@@ -376,9 +389,11 @@ class _ActionPageState extends State<_ActionPage> {
       fresh = await _read();
     } on ApiError {
       _closed = true;
+      _unknown = uncertain;
       return;
     } on FormatException {
       _closed = true;
+      _unknown = uncertain;
       return;
     }
     final after = fresh.where((c) => c.id == _copy.id).firstOrNull;
@@ -391,12 +406,16 @@ class _ActionPageState extends State<_ActionPage> {
 
   @override
   Widget build(BuildContext context) {
-    final dirty =
+    final left = _leftToWithdraw;
+    final typed =
         !_done &&
         (_position.text.isNotEmpty || _choice != null || _decisions.isNotEmpty);
     return LeaveGuard(
       busy: _busy,
-      dirty: dirty,
+      dirty: typed || left.isNotEmpty,
+      warning: left.isEmpty
+          ? null
+          : 'Not withdrawn yet: ${left.join(', ')}. Phones keep it. Leave anyway?',
       where: _where,
       child: Scaffold(
         appBar: AppBar(
@@ -441,6 +460,11 @@ class _ActionPageState extends State<_ActionPage> {
                     style: TextStyle(
                       color: Theme.of(context).colorScheme.error,
                     ),
+                  ),
+                if (_unknown && api.settings.environment == 'production')
+                  Text(
+                    'Go back and check the copy. Only if it was saved:\n\n'
+                    '${_firebase(action, _copy.id)}',
                   ),
                 if (_busy)
                   const Text('Checking with the server…')
@@ -562,7 +586,6 @@ class _ActionPageState extends State<_ActionPage> {
       OutlinedButton(
         onPressed: () => setState(() {
           _copy = c;
-          _decisions.remove(c.id);
           _choice = null;
           _target = null;
           _done = false;
@@ -577,8 +600,8 @@ String _firebase(CopyAction action, String id) {
     CopyAction.publish || CopyAction.republish =>
       'Check quran_prints for fieldName $id. If it exists, verify it and set '
           'hidden to false without adding another document. Only if missing, add '
-          'the reviewed copy with fieldName $id, page numbers as numbers and hidden '
-          'true until checked. Then set hidden to false. One wrong type empties '
+          'the reviewed copy with fieldName $id (field names: section 2 of '
+          'docs/api.md), page numbers as numbers and hidden true until checked. Then set hidden to false. One wrong type empties '
           'the whole list in 2.1.0.',
     CopyAction.hide || CopyAction.withdraw || CopyAction.replace =>
       'If quran_prints has fieldName $id, set hidden to true. '

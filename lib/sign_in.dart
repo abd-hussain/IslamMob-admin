@@ -30,8 +30,9 @@ class _SignOutButtonState extends State<SignOutButton> {
         await askToConfirm(
           context,
           where: guard.where,
-          lines: const [
-            'Sign out without saving? What you typed here is lost.',
+          lines: [
+            guard.warning ??
+                'Sign out without saving? What you typed here is lost.',
           ],
           yes: 'Sign out',
           no: 'Stay',

@@ -346,6 +346,63 @@ void main() {
     expect(server.copies['keep']!['state'], 'published');
   });
 
+  testWidgets('leaving names a copy that is still to withdraw', (tester) async {
+    final server = serverWith([
+      one('published'),
+      copyJson('also', state: 'published', name: 'Also wrong', review: passed),
+    ]);
+    await start(tester, server, withdraw);
+    await tap(tester, find.byKey(const Key('peer-also-true')));
+    await press(tester, 'Fix coming');
+    await press(tester, 'Continue');
+    await yes(tester);
+    const warning = 'Not withdrawn yet: also. Phones keep it. Leave anyway?';
+    await press(tester, 'Back');
+    expect(find.text(warning), findsOneWidget);
+    await press(tester, 'Stay');
+    // Also from its own page, before anything is chosen there.
+    await press(tester, 'Still to withdraw: also');
+    await press(tester, 'Back');
+    expect(find.text(warning), findsOneWidget);
+    await press(tester, 'Stay');
+    await press(tester, 'Sign out');
+    expect(find.text(warning), findsOneWidget);
+    await press(tester, 'Stay');
+    await press(tester, 'Fix coming');
+    await press(tester, 'Continue');
+    await yes(tester);
+    expect(server.copies['also']!['state'], 'withdrawn');
+    await press(tester, 'Back');
+    expect(find.textContaining('Not withdrawn yet'), findsNothing);
+    expect(find.text('Update replacement'), findsOneWidget);
+  });
+
+  for (final live in [true, false]) {
+    testWidgets('an answer that cannot be checked, production: $live', (
+      tester,
+    ) async {
+      final server = serverWith([one('published')]);
+      server.answers['POST $path/withdraw'] = () {
+        server.down = true;
+        throw StateError('lost');
+      };
+      await start(tester, server, withdraw, live: live);
+      await confirmStep(tester, withdraw);
+      await yes(tester);
+      // The panel is blocked while the server is gone, then shows the page again.
+      expect(find.textContaining('Cannot confirm the'), findsOneWidget);
+      server.down = false;
+      await press(tester, 'Retry');
+      expect(find.textContaining('It may have saved'), findsOneWidget);
+      expect(find.text('Continue'), findsNothing);
+      expect(
+        find.textContaining('Only if it was saved'),
+        live ? findsOneWidget : findsNothing,
+      );
+      expect(count(server, 'POST $path/withdraw'), 1);
+    });
+  }
+
   testWidgets('failed first review offers withdrawal immediately', (
     tester,
   ) async {
