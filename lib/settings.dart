@@ -37,6 +37,9 @@ class PanelSettings {
     return null;
   }
 
-  Uri get healthUrl =>
-      Uri.parse('${api.replaceFirst(RegExp(r'/+$'), '')}/health');
+  /// The address of a route, such as `/health`.
+  Uri url(String path) =>
+      Uri.parse('${api.replaceFirst(RegExp(r'/+$'), '')}$path');
+
+  Uri get healthUrl => url('/health');
 }
