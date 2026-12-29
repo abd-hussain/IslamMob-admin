@@ -333,7 +333,7 @@ void main() {
       expect(find.text('Saved.'), findsOneWidget);
     });
 
-    testWidgets('401 on a load asks again, and Retry then loads', (
+    testWidgets('401 on a load asks again, and signing in loads it', (
       tester,
     ) async {
       final server = PretendServer()..answers[read] = () => reply(401);
@@ -343,10 +343,26 @@ void main() {
       expect(find.textContaining('Your sign-in ended.'), findsOneWidget);
       server.answers.clear();
       await signIn(tester);
-      await tester.tap(find.text('Retry'));
-      await tester.pumpAndSettle();
 
+      // Not left on "Sign in again" after signing in again.
+      expect(find.textContaining('Your sign-in ended.'), findsNothing);
       expect(typed, findsOneWidget);
+    });
+
+    testWidgets('signing in again leaves another failed load alone', (
+      tester,
+    ) async {
+      final server = PretendServer()..answers[read] = () => reply(500);
+      await open(tester, server);
+      await signIn(tester);
+      await tester.pump(Api.sessionLength);
+      await tester.pumpAndSettle();
+      server.requests.clear();
+
+      await signIn(tester);
+
+      expect(find.textContaining('The server had a problem'), findsOneWidget);
+      expect(server.routes, isNot(contains(read)));
     });
 
     testWidgets('a dialog is hidden with its page', (tester) async {

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import 'api.dart';
 import 'quran_parts.dart';
+import 'states.dart';
 
 /// For the title bar of every page a signed-in admin sees. Inside a
 /// [LeaveGuard], it keeps the guard's rules: it asks before typed input is
@@ -74,7 +75,10 @@ class SignInGate extends StatelessWidget {
                 key: const ValueKey('pages'),
                 child: Offstage(
                   offstage: covered,
-                  child: ExcludeFocus(excluding: covered, child: child),
+                  child: ExcludeFocus(
+                    excluding: covered,
+                    child: SignIns(api.signIns, child: child),
+                  ),
                 ),
               ),
             if (covered)

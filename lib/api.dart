@@ -51,6 +51,10 @@ class Api extends ChangeNotifier {
   Session get session => _session;
   Session _session = Session.signedOut;
 
+  /// Grows with every sign-in.
+  int get signIns => _signIns;
+  int _signIns = 0;
+
   /// Something to say on the sign-in page after a sign-out.
   String? get notice => _notice;
   String? _notice;
@@ -78,6 +82,7 @@ class Api extends ChangeNotifier {
       _token = token;
       _notice = null;
       _session = Session.signedIn;
+      _signIns++;
       _expiry?.cancel();
       _expiry = Timer(sessionLength, _end);
       notifyListeners();

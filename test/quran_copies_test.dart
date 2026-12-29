@@ -632,8 +632,6 @@ void main() {
 
       server.answers[list] = () => reply(200, {'mushafs': everyState()});
       await signIn(tester);
-      await tester.tap(find.text('Retry'));
-      await tester.pumpAndSettle();
 
       expect(find.text('new_one'), findsOneWidget);
       expect(find.text('IslamMob Admin · Quran copy'), findsOneWidget);
