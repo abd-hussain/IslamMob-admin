@@ -32,5 +32,5 @@ Add it to `panelSections` in `lib/frame.dart`.
 - A page opened on top of the frame puts `SignOutButton` in its title bar.
 - Read with `api.get`, change with `api.change`. It confirms the server first and never repeats a change by itself. Show `ApiError.message` when it fails, and keep the typed text in the page's state.
 - Text that can be Arabic takes its direction from its `language`, or from `directionOf`.
-- Ask once more with `askToConfirm`, its title from `whereFor`. A page with typed input sits in a `LeaveGuard` (`lib/quran_parts.dart`).
+- Ask once more with `askToConfirm`, its title from `whereFor`. A page with typed input sits in a `LeaveGuard` (`lib/quran_parts.dart`); its `SignOutButton` then asks too.
 - Send a file with `api.upload`. The founder picks it through `pickFile`, which must be called straight from the click.

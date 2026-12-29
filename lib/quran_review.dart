@@ -425,6 +425,14 @@ class _QuranReviewPageState extends State<QuranReviewPage> {
             ? 'Now Firebase, by hand: if this copy is in quran_prints, set its '
                   'hidden to true (not as text). Then run ./scripts.sh compare '
                   'in IslamMob-backend on the server computer.'
+            // A copy published before, an imported one above all, is in
+            // Firebase already. Adding or hiding it there would change what
+            // version 2.1.0 shows.
+            : copy.publishedAt != null
+            ? 'Firebase, for version 2.1.0: if quran_prints already has a '
+                  'document with fieldName ${copy.id}, add nothing and change '
+                  'nothing in it. Then run ./scripts.sh compare in '
+                  'IslamMob-backend on the server computer.'
             : 'Firebase, by hand, for version 2.1.0: only a copy that passed '
                   'goes into quran_prints, with fieldName ${copy.id}, page '
                   'numbers as numbers, and hidden true until your typing is '

@@ -23,6 +23,30 @@ String review(String id) => 'POST /v1/admin/mushafs/$id/review';
 
 const passed = {'result': 'passed', 'date': '2026-01-04', 'note': ''};
 
+/// The whole Firebase reminder for a passed copy that was published before.
+String alreadyThere(String id) =>
+    'Firebase, for version 2.1.0: if quran_prints already has a document with '
+    'fieldName $id, add nothing and change nothing in it. Then run '
+    './scripts.sh compare in IslamMob-backend on the server computer.';
+
+/// Words that would have the founder add the copy to Firebase, or hide it.
+void expectNoAdding() {
+  expect(find.textContaining('goes into quran_prints'), findsNothing);
+  expect(find.textContaining('hidden true'), findsNothing);
+  expect(find.textContaining('hidden to true'), findsNothing);
+}
+
+const logout = 'POST /v1/admin/logout';
+const signOutQuestion =
+    'Sign out without saving? What you typed here is lost.';
+
+TextButton signOutButton(WidgetTester tester) => tester.widget<TextButton>(
+  find.ancestor(
+    of: find.text('Sign out'),
+    matching: find.bySubtype<TextButton>(),
+  ),
+);
+
 final pdf = PickedFile('test.pdf', size: 2048, start: '%PDF-1.7'.codeUnits);
 const picture = PickedFile(
   'test.png',
@@ -560,6 +584,52 @@ void main() {
       expect(find.byKey(const Key('password')), findsOneWidget);
     });
 
+    testWidgets('asks before Sign out drops what was typed', (tester) async {
+      final server = serverWith();
+      await openForm(tester, server, settings: production);
+      await type(tester, 'name', 'Kept');
+      server.requests.clear();
+
+      await press(tester, 'Sign out');
+      expect(find.text('PRODUCTION · new copy'), findsOneWidget);
+      expect(find.text(signOutQuestion), findsOneWidget);
+      await press(tester, 'Stay');
+
+      expect(server.requests, isEmpty);
+      expect(typed(tester, 'name'), 'Kept');
+
+      await press(tester, 'Sign out');
+      await yes(tester);
+      expect(server.routes, ['GET /health', logout]);
+      expect(find.byKey(const Key('password')), findsOneWidget);
+    });
+
+    testWidgets('asks before Sign out drops a chosen file', (tester) async {
+      await openForm(tester, serverWith());
+      await choose(tester, 'pdf', notAPdf);
+
+      await press(tester, 'Sign out');
+
+      expect(find.text(signOutQuestion), findsOneWidget);
+    });
+
+    testWidgets('cannot be signed out of while it saves', (tester) async {
+      final answer = Completer<ApiResponse>();
+      final server = serverWith();
+      server.answers[put('new_copy')] = () => answer.future;
+      await openForm(tester, server);
+      await fill(tester);
+      await tester.ensureVisible(find.byKey(const Key('save')));
+      await tester.tap(find.byKey(const Key('save')));
+      await tester.pump(const Duration(seconds: 1));
+
+      expect(signOutButton(tester).onPressed, isNull);
+
+      answer.complete(reply(500));
+      await tester.pumpAndSettle();
+      expect(signOutButton(tester).onPressed, isNotNull);
+    });
+
     testWidgets('fits a laptop window', (tester) async {
       final server = serverWith();
       await open(tester, server, size: const Size(1280, 800));
@@ -618,7 +688,10 @@ void main() {
 
       expect(typed(tester, 'name'), 'Example Mushaf');
       expect(typed(tester, 'position'), '1');
-      expect(jsonDecode(typed(tester, 'juz')), copyJson('one')['juz_to_page_numbers']);
+      expect(
+        jsonDecode(typed(tester, 'juz')),
+        copyJson('one')['juz_to_page_numbers'],
+      );
       expect(find.byKey(const Key('id')), findsNothing);
       expect(find.text('ID: one'), findsOneWidget);
       server.requests.clear();
@@ -893,8 +966,40 @@ void main() {
       await yes(tester);
 
       expect(server.copies['one']!['state'], 'published');
-      expect(find.textContaining('./scripts.sh compare'), findsOneWidget);
-      expect(find.textContaining('fieldName one'), findsOneWidget);
+      expect(find.text(alreadyThere('one')), findsOneWidget);
+      expectNoAdding();
+    });
+
+    testWidgets('a passed hidden copy is not added to Firebase again', (
+      tester,
+    ) async {
+      final server = serverWith([copyJson('one', state: 'hidden')]);
+      server.environment = 'production';
+      await openReview(tester, server, settings: production);
+      await judge(tester, 'Passed');
+
+      await record(tester);
+      await yes(tester);
+
+      expect(server.copies['one']!['state'], 'hidden');
+      expect(find.text(alreadyThere('one')), findsOneWidget);
+      expectNoAdding();
+    });
+
+    testWidgets('a passed new copy is told how to go into Firebase', (
+      tester,
+    ) async {
+      final server = serverWith([copyJson('one')]);
+      server.environment = 'production';
+      await openReview(tester, server, settings: production);
+      await judge(tester, 'Passed');
+
+      await record(tester);
+      await yes(tester);
+
+      expect(find.textContaining('goes into quran_prints'), findsOneWidget);
+      expect(find.textContaining('hidden true'), findsOneWidget);
+      expect(find.textContaining('already has a document'), findsNothing);
     });
 
     testWidgets('a failed hidden copy asks about the file too', (tester) async {
@@ -1022,7 +1127,7 @@ void main() {
       expect(typed(tester, 'date'), '2026-01-05');
     });
 
-    testWidgets('keeps what was typed through signing in again', (tester) async {
+    testWidgets('keeps what was typed through a new sign-in', (tester) async {
       final server = serverWith([copyJson('one')]);
       await openReview(tester, server);
       await judge(tester, 'Passed', note: 'Kept');
@@ -1040,18 +1145,72 @@ void main() {
       expect(server.copies['one']!['state'], 'checked');
     });
 
-    testWidgets('has Sign out, and asks before typed input is left', (
-      tester,
-    ) async {
+    testWidgets('asks before Back drops what was typed', (tester) async {
       await openReview(tester, serverWith([copyJson('one')]));
       await type(tester, 'note', 'Kept');
 
       await tap(tester, find.byType(BackButton));
       expect(find.text('DEVELOPMENT · one'), findsOneWidget);
       await press(tester, 'Stay');
+    });
+
+    testWidgets('asks before Sign out drops what was typed', (tester) async {
+      final server = serverWith([copyJson('one')]);
+      await openReview(tester, server);
+      await type(tester, 'note', 'Kept');
+      server.requests.clear();
 
       await press(tester, 'Sign out');
+      expect(find.text('DEVELOPMENT · one'), findsOneWidget);
+      expect(find.text(signOutQuestion), findsOneWidget);
+      await press(tester, 'Stay');
+
+      expect(server.requests, isEmpty);
+      expect(typed(tester, 'note'), 'Kept');
+
+      await press(tester, 'Sign out');
+      await yes(tester);
+      expect(server.routes, ['GET /health', logout]);
       expect(find.byKey(const Key('password')), findsOneWidget);
+    });
+
+    testWidgets('a chosen result alone is asked about before Sign out', (
+      tester,
+    ) async {
+      await openReview(tester, serverWith([copyJson('one')]));
+      await press(tester, 'Failed');
+
+      await press(tester, 'Sign out');
+
+      expect(find.text(signOutQuestion), findsOneWidget);
+    });
+
+    testWidgets('signs out without asking when nothing was typed', (
+      tester,
+    ) async {
+      await openReview(tester, serverWith([copyJson('one')]));
+
+      await press(tester, 'Sign out');
+
+      expect(find.byKey(const Key('password')), findsOneWidget);
+    });
+
+    testWidgets('cannot be signed out of while it records', (tester) async {
+      final answer = Completer<ApiResponse>();
+      final server = serverWith([copyJson('one')]);
+      server.answers[review('one')] = () => answer.future;
+      await openReview(tester, server);
+      await judge(tester, 'Passed');
+      await record(tester);
+      // Pumped by time: the answer is held back on purpose.
+      await tester.tap(find.byKey(const Key('confirm-yes')));
+      await tester.pump(const Duration(seconds: 1));
+
+      expect(signOutButton(tester).onPressed, isNull);
+
+      answer.complete(reply(500));
+      await tester.pumpAndSettle();
+      expect(signOutButton(tester).onPressed, isNotNull);
     });
   });
 }

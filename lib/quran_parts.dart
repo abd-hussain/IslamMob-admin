@@ -59,7 +59,8 @@ Future<bool> askToConfirm(
 }
 
 /// Asks before a page with typed input is left. While [busy] saving, it cannot
-/// be left at all, so the founder sees how the save ended.
+/// be left at all, so the founder sees how the save ended. The page's
+/// `SignOutButton` follows the same two rules.
 class LeaveGuard extends StatelessWidget {
   const LeaveGuard({
     super.key,
