@@ -1,6 +1,6 @@
 # Admin panel: first version
 
-**No app reads this server yet: 2.1.0 reads only Firebase.** Health, sign-in and settings are built; file and Quran routes aren't.
+**No app reads this server yet. Version 2.1.0 reads only Firebase.** All panel routes, including files and Quran copies, are built on the development server.
 
 **Sign-in:** only you, with an email and password made on the Mac (`./scripts.sh create-admin`). `POST /v1/admin/login`, `/logout`. Token in memory, 8 hours.
 
@@ -32,9 +32,10 @@
 
 **Open a copy:** preview, PDF (`GET /v1/files/{name}`), page lists.
 
-**States:** `draft`: edit, review, delete. `checked`: also publish. `published`: move, hide. `hidden`: move, review, republish.
+**States:** `draft`: edit, review, delete. `checked`: also publish. `published`: move, hide, withdraw. `hidden`: move, review, republish, withdraw. `withdrawn`: permanent, only position and replacement details can change.
 
 **(Re)publish only after a `passed` review:** `POST …/{id}/publish` sends `revision`.
+Only if a withdrawn copy shares this `pdf.sha256`, ask "[where] This PDF belongs to a withdrawn copy. Is the file itself correct?" On yes, also send that hash as `confirm_pdf_sha256`. On no, cancel.
 
 **Confirmations:**
 
@@ -43,6 +44,8 @@
 - Hide (`POST …/{id}/hide`): "[where] Downloads stay on phones." Last one: "Apps show no Quran copies."
 - Move published: "[where] Everyone's order changes."
 - Failed review of a published import: "[where] This hides it." On PRODUCTION, then hide it in Firebase.
+
+Before Hide or a `failed` review that would hide a copy, reload the list. Follow each withdrawn copy's `replaced_by` through any later withdrawals. If it leads here, name the affected copies and warn "[where] Phones will have no correction to download and will say the fix is coming." Offer to update each withdrawal with another replacement or mark it gone.
 
 **Add or edit:**
 
@@ -54,7 +57,19 @@
 
 **Review:** you record the Islamic Reviewer's whole-copy check: `POST …/{id}/review` sends `revision`, `result`, `date`, `note` (no names). First check surah and juz starts, counting PDF pages from 1. Hide published copies first, except unreviewed imports.
 
-**Not yet:** withdrawing wrong copies (only in Backend's draft).
+**Withdraw a wrong copy**
+
+- After a failed review of a previously published copy, ask "[where] Is the Quran file or a page number wrong?" If yes, offer Withdraw immediately, even without a correction. Hiding alone leaves downloads on phones.
+- Show other copies with the same `pdf.sha256` and ask about each separately. If the PDF is wrong, withdraw all affected copies. If only page numbers were wrong, the correction can reuse the PDF.
+- Ask "[where] Phones will delete this Quran copy. This cannot be undone." Only after yes, send `POST /v1/admin/mushafs/{id}/withdraw` with the displayed `revision`, `confirm_id` matching the URL's `id`, and both fields below.
+
+| Choice | `replaced_by` | `replacement_coming` |
+|---|---|---|
+| Correction ready | Another `published` copy's ID with a `passed` review | `true` |
+| Fix coming | `null` | `true` |
+| No replacement | `null` | `false` |
+
+Phones remove the copy when they learn of the withdrawal. Version 2.1.0 keeps downloads. On a `withdrawn` row, repeat the request to update only the replacement choice. Before choosing "No replacement", name all earlier copies this also leaves without a correction.
 
 ## Firebase by hand (for 2.1.0)
 
@@ -64,10 +79,10 @@
 - Add only reviewed copies to `quran_prints` (`api.md` §2). `fieldName` = server `id`; page numbers as numbers; `hidden` `true` until typing is checked.
 - One wrong type empties 2.1.0's whole list, even in a hidden copy.
 - Never remove, rename, move or overwrite. Corrections get new IDs; hide old ones.
-- Run the comparison script (not built).
+- After every Quran copy change, run `./scripts.sh compare` in `IslamMob-backend` on the server computer. It checks against live Firebase without changing either side. The Islamic Reviewer's check is still required.
 
 The panel reminds you after production changes.
 
 ## Build order
 
-Stop loading from Google; sign-in; settings; Quran copies (needs routes); start command (port 8100). Fake-API tests. `ISLAMMOB_ADMIN_ORIGINS` needs `http://localhost:8100`.
+Stop loading from Google; sign-in; settings; Quran copies; start command (port 8100). Fake-API tests. `ISLAMMOB_ADMIN_ORIGINS` needs `http://localhost:8100`.
