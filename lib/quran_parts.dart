@@ -18,6 +18,116 @@ String languageName(String language) => switch (language) {
   _ => language,
 };
 
+/// Asks once more. The title is [where]: the environment and the copy. False
+/// unless [yes] was pressed.
+Future<bool> askToConfirm(
+  BuildContext context, {
+  required String where,
+  required List<String> lines,
+  required String yes,
+  String no = 'Cancel',
+}) async {
+  final answer = await showDialog<bool>(
+    context: context,
+    builder: (context) => AlertDialog(
+      title: Text(where),
+      content: SizedBox(
+        width: 420,
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            spacing: 12,
+            children: [for (final line in lines) Text(line)],
+          ),
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(false),
+          child: Text(no),
+        ),
+        FilledButton(
+          key: const Key('confirm-yes'),
+          onPressed: () => Navigator.of(context).pop(true),
+          child: Text(yes),
+        ),
+      ],
+    ),
+  );
+  return answer ?? false;
+}
+
+/// Asks before a page with typed input is left. While [busy] saving, it cannot
+/// be left at all, so the founder sees how the save ended.
+class LeaveGuard extends StatelessWidget {
+  const LeaveGuard({
+    super.key,
+    required this.busy,
+    required this.dirty,
+    required this.where,
+    required this.child,
+  });
+
+  final bool busy;
+  final bool dirty;
+  final String where;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    return PopScope<Object?>(
+      canPop: !busy && !dirty,
+      onPopInvokedWithResult: (didPop, _) async {
+        if (didPop || busy) return;
+        final leave = await askToConfirm(
+          context,
+          where: where,
+          lines: const ['Leave without saving? What you typed here is lost.'],
+          yes: 'Leave',
+          no: 'Stay',
+        );
+        if (leave && context.mounted) Navigator.of(context).pop();
+      },
+      child: child,
+    );
+  }
+}
+
+/// The start of every confirmation: "PRODUCTION · copy_id".
+String whereFor(PanelSettings settings, String id) =>
+    '${settings.environment.toUpperCase()} · $id';
+
+/// Every surah or juz with the page it starts on. One that the server did not
+/// give says so, and is not left out.
+class PageListView extends StatelessWidget {
+  const PageListView(this.what, this.keys, this.pages, {super.key});
+
+  final String what;
+  final List<String> keys;
+  final Map<String, int> pages;
+
+  @override
+  Widget build(BuildContext context) {
+    return Wrap(
+      spacing: 8,
+      runSpacing: 4,
+      children: [
+        for (final (index, key) in keys.indexed)
+          SizedBox(
+            width: 170,
+            child: Text(
+              '$what ${index + 1}: ${switch (pages[key]) {
+                null => 'missing',
+                final page => 'page $page',
+              }}',
+            ),
+          ),
+      ],
+    );
+  }
+}
+
 /// Which way a copy's own texts run.
 TextDirection directionFor(QuranCopy copy, String text) {
   return switch (copy.language) {
