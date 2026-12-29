@@ -1,6 +1,9 @@
 @TestOn('browser')
 library;
 
+import 'dart:js_interop';
+import 'dart:js_interop_unsafe';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:islam_mob_admin/transport.dart';
 import 'package:islam_mob_admin/transport_web.dart';
@@ -27,6 +30,24 @@ void main() {
       ),
     );
     expect(answer.status, 200);
+  });
+
+  test('opens a new tab that cannot reach the panel', () {
+    final real = globalContext['open'];
+    addTearDown(() => globalContext['open'] = real);
+    final asked = <String>[];
+    globalContext['open'] =
+        (JSString url, JSString target, JSString features) {
+          asked.addAll([url.toDart, target.toDart, features.toDart]);
+        }.toJS;
+
+    openInNewTab(Uri.parse('http://localhost:8000/v1/files/a.pdf'));
+
+    expect(asked, [
+      'http://localhost:8000/v1/files/a.pdf',
+      '_blank',
+      'noopener,noreferrer',
+    ]);
   });
 
   test('throws when there is no answer', () async {

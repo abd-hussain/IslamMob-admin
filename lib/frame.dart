@@ -2,7 +2,8 @@ import 'package:flutter/material.dart';
 
 import 'api.dart';
 import 'app_settings.dart';
-import 'states.dart';
+import 'quran_copies.dart';
+import 'sign_in.dart';
 
 /// One page of the panel, as listed on the left.
 class PanelSection {
@@ -17,7 +18,7 @@ class PanelSection {
   final Widget Function(BuildContext context, Api api) builder;
 }
 
-/// The two pages of the first version. The second comes next.
+/// The two pages of the first version.
 const panelSections = [
   PanelSection(
     title: 'App settings',
@@ -27,14 +28,13 @@ const panelSections = [
   PanelSection(
     title: 'Quran copies',
     icon: Icons.menu_book,
-    builder: _notBuilt,
+    builder: _quranCopies,
   ),
 ];
 
 Widget _appSettings(BuildContext context, Api api) => AppSettingsPage(api);
 
-Widget _notBuilt(BuildContext context, Api api) =>
-    const Notice('This page is not built yet.');
+Widget _quranCopies(BuildContext context, Api api) => QuranCopiesPage(api);
 
 /// What every page has around it: the title, Sign out and the list of pages.
 class PanelFrame extends StatefulWidget {
@@ -49,13 +49,6 @@ class PanelFrame extends StatefulWidget {
 
 class _PanelFrameState extends State<PanelFrame> {
   int _selected = 0;
-  bool _leaving = false;
-
-  Future<void> _signOut() async {
-    setState(() => _leaving = true);
-    await widget.api.signOut();
-    if (mounted) setState(() => _leaving = false);
-  }
 
   @override
   Widget build(BuildContext context) {
@@ -63,14 +56,7 @@ class _PanelFrameState extends State<PanelFrame> {
     return Scaffold(
       appBar: AppBar(
         title: Text('IslamMob Admin · ${section.title}'),
-        actions: [
-          TextButton.icon(
-            onPressed: _leaving ? null : _signOut,
-            icon: const Icon(Icons.logout),
-            label: const Text('Sign out'),
-          ),
-          const SizedBox(width: 12),
-        ],
+        actions: [SignOutButton(widget.api)],
       ),
       body: Row(
         children: [

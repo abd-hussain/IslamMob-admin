@@ -521,7 +521,10 @@ void main() {
       expect(find.text('Not filled in yet'), findsNWidgets(2));
       await tester.tap(find.text('Quran copies'));
       await tester.pumpAndSettle();
-      expect(find.text('This page is not built yet.'), findsOneWidget);
+      expect(
+        find.textContaining('No Quran copies on this server yet.'),
+        findsOneWidget,
+      );
     });
   });
 
