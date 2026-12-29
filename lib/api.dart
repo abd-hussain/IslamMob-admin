@@ -137,6 +137,10 @@ class Api extends ChangeNotifier {
     return _result(answer, token, _mayHaveSaved);
   }
 
+  /// Throws unless the server still names this environment. For a page that
+  /// reads before it changes; [change] asks by itself.
+  Future<void> confirmServer() => _confirmServer('Nothing was sent.');
+
   @override
   void dispose() {
     _expiry?.cancel();
