@@ -59,6 +59,8 @@ class _PanelFrameState extends State<PanelFrame> {
         actions: [SignOutButton(widget.api)],
       ),
       body: Row(
+        // Pages start at the top, not half way down.
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           NavigationRail(
             selectedIndex: _selected,

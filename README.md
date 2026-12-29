@@ -120,6 +120,7 @@ bash scripts.sh check   # analysis and build
 
 Add it to `panelSections` in `lib/frame.dart`.
 
+- The look comes from `lib/theme.dart`: don't style fields, buttons or cards one by one. A note to read first is an `InfoNote`.
 - Load with `LoadView` (loading, empty, error, Retry; it loads again by itself after a sign-in that had ended).
 - A page opened on top of the frame puts `SignOutButton` in its title bar.
 - Read with `api.get`, change with `api.change`. It confirms the server first and never repeats a change by itself. Show `ApiError.message` when it fails, and keep the typed text in the page's state.

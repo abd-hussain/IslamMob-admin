@@ -9,6 +9,7 @@ import 'server_check.dart';
 import 'settings.dart';
 import 'sign_in.dart';
 import 'start_gate.dart';
+import 'theme.dart';
 import 'transport.dart';
 import 'transport_stub.dart'
     if (dart.library.js_interop) 'transport_web.dart';
@@ -65,7 +66,7 @@ class _AdminAppState extends State<AdminApp> {
           ? '${widget.settings.environment.toUpperCase()} · IslamMob Admin'
           : 'IslamMob Admin',
       debugShowCheckedModeBanner: false,
-      theme: ThemeData(fontFamilyFallback: const [arabicFamily]),
+      theme: panelTheme(),
       builder: (context, navigator) => StartGate(
         settings: widget.settings,
         problem: _problem,

@@ -559,7 +559,6 @@ class _QuranCopyFormState extends State<QuranCopyForm> {
       onChanged: (_) => setState(() {}),
       decoration: InputDecoration(
         labelText: label,
-        border: const OutlineInputBorder(),
         helperText: helper,
         helperMaxLines: 3,
         counterText: counter,

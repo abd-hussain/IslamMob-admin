@@ -384,7 +384,6 @@ class _QuranReviewPageState extends State<QuranReviewPage> {
                 labelText: 'Day of the check',
                 hintText: '2026-12-28',
                 helperText: 'Year-month-day',
-                border: OutlineInputBorder(),
               ),
             ),
           ),
@@ -403,7 +402,6 @@ class _QuranReviewPageState extends State<QuranReviewPage> {
           helperText: 'Write no names of people.',
           counterText: '${lengthOf(_note.text)} / $noteLength',
           errorText: noteProblem(_note.text.trim()),
-          border: const OutlineInputBorder(),
         ),
       ),
       CheckboxListTile(

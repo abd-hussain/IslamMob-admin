@@ -41,7 +41,7 @@ class QuranCopiesPage extends StatelessWidget {
             child: Row(
               children: [
                 const Expanded(
-                  child: Text('$firebaseNote\nClick a row to open the copy.'),
+                  child: InfoNote('$firebaseNote\nClick a row to open the copy.'),
                 ),
                 const SizedBox(width: 16),
                 FilledButton.icon(
@@ -224,11 +224,17 @@ class _BothWaysState extends State<_BothWays> {
     // Depth 1: the sideways scroll, inside the one that goes down.
     notificationPredicate: (notification) => notification.depth == 1,
     child: SingleChildScrollView(
-      child: SingleChildScrollView(
-        controller: _sideways,
-        scrollDirection: Axis.horizontal,
-        padding: const EdgeInsets.only(bottom: 12),
-        child: widget.child,
+      child: LayoutBuilder(
+        builder: (context, window) => SingleChildScrollView(
+          controller: _sideways,
+          scrollDirection: Axis.horizontal,
+          padding: const EdgeInsets.only(bottom: 12),
+          // At least as wide as the window.
+          child: ConstrainedBox(
+            constraints: BoxConstraints(minWidth: window.maxWidth),
+            child: widget.child,
+          ),
+        ),
       ),
     ),
   );
