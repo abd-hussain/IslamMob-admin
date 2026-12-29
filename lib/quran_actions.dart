@@ -256,7 +256,8 @@ class _ActionPageState extends State<_ActionPage> {
           'Removed for good; uploaded files stay.',
         if (action == CopyAction.move) ...[
           if (_copy.state == CopyState.published) "Everyone's order changes.",
-          'Position: ${_copy.position} → ${_position.text.trim()}.',
+          // In words: the panel's letters have no arrow.
+          'Position: from ${_copy.position} to ${_position.text.trim()}.',
         ],
         if (action.withdrawal) ...[
           if (action == CopyAction.withdraw)

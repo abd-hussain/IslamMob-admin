@@ -44,6 +44,17 @@ class Notice extends StatelessWidget {
   }
 }
 
+/// Tells the pages how often the admin has signed in, so that one that could
+/// not load because the sign-in had ended loads again by itself.
+class SignIns extends InheritedWidget {
+  const SignIns(this.count, {super.key, required super.child});
+
+  final int count;
+
+  @override
+  bool updateShouldNotify(SignIns old) => count != old.count;
+}
+
 /// Loads something and shows loading, empty, error with Retry, or the result.
 class LoadView<T> extends StatefulWidget {
   const LoadView({
@@ -69,11 +80,35 @@ class LoadView<T> extends StatefulWidget {
 }
 
 class _LoadViewState<T> extends State<LoadView<T>> {
-  late Future<T> _data = Future.sync(widget.load);
+  late Future<T> _data = _load();
+  int? _signIns;
+
+  /// The last load failed because the sign-in had ended.
+  bool _signedOut = false;
+
+  Future<T> _load() async {
+    _signedOut = false;
+    try {
+      return await widget.load();
+    } on ApiError catch (error) {
+      _signedOut = error.status == 401;
+      rethrow;
+    }
+  }
 
   void _reload() => setState(() {
-    _data = Future.sync(widget.load);
+    _data = _load();
   });
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final signIns = context
+        .dependOnInheritedWidgetOfExactType<SignIns>()
+        ?.count;
+    if (signIns != _signIns && _signedOut) _data = _load();
+    _signIns = signIns;
+  }
 
   @override
   Widget build(BuildContext context) {
