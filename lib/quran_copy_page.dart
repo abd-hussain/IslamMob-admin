@@ -1,14 +1,17 @@
-/// The page of one Quran copy: preview, facts, PDF and page lists. It only
-/// reads.
+/// The page of one Quran copy: preview, facts, PDF and page lists, and the way
+/// to edit it and to record its review.
 library;
 
 import 'package:flutter/material.dart';
 
 import 'api.dart';
 import 'quran_copy.dart';
+import 'quran_copy_form.dart';
 import 'quran_parts.dart';
+import 'quran_review.dart';
 import 'sign_in.dart';
 import 'states.dart';
+import 'transport.dart';
 
 class QuranCopyPage extends StatelessWidget {
   const QuranCopyPage({
@@ -16,11 +19,99 @@ class QuranCopyPage extends StatelessWidget {
     required this.api,
     required this.id,
     required this.openTab,
+    required this.pickFile,
   });
 
   final Api api;
   final String id;
   final void Function(Uri url) openTab;
+  final PickFile pickFile;
+
+  /// Reads the copy again on the way back, as it may have changed.
+  Future<void> _edit(
+    BuildContext context,
+    QuranCopy copy,
+    List<QuranCopy> all,
+    VoidCallback reload,
+  ) async {
+    final messenger = ScaffoldMessenger.of(context);
+    final saved = await Navigator.of(context).push(
+      MaterialPageRoute<String>(
+        builder: (_) => QuranCopyForm(
+          api: api,
+          all: all,
+          copy: copy,
+          pickFile: pickFile,
+          openTab: openTab,
+        ),
+      ),
+    );
+    if (saved != null) {
+      messenger.showSnackBar(SnackBar(content: Text('Saved $saved.')));
+    }
+    if (context.mounted) reload();
+  }
+
+  Future<void> _review(
+    BuildContext context,
+    QuranCopy copy,
+    List<QuranCopy> all,
+    VoidCallback reload,
+  ) async {
+    await Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => QuranReviewPage(
+          api: api,
+          copy: copy,
+          all: all,
+          openTab: openTab,
+        ),
+      ),
+    );
+    if (context.mounted) reload();
+  }
+
+  /// What can be done with this copy, and why something cannot.
+  Widget _actions(
+    BuildContext context,
+    QuranCopy copy,
+    List<QuranCopy> all,
+    VoidCallback reload,
+  ) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      spacing: 8,
+      children: [
+        Wrap(
+          spacing: 8,
+          children: [
+            if (copy.canEdit)
+              FilledButton.tonalIcon(
+                onPressed: () => _edit(context, copy, all, reload),
+                icon: const Icon(Icons.edit),
+                label: const Text('Edit'),
+              ),
+            if (copy.canReview)
+              FilledButton.tonalIcon(
+                onPressed: () => _review(context, copy, all, reload),
+                icon: const Icon(Icons.fact_check),
+                label: const Text('Record the review'),
+              ),
+          ],
+        ),
+        if (!copy.canEdit)
+          const Text(
+            'This copy was published, so its file, pages and texts never '
+            'change. Add a correction as a new copy.',
+          ),
+        if (copy.state == CopyState.published && copy.review != null)
+          const Text(
+            'To record a new review it has to be hidden first, which is not in '
+            'the panel yet.',
+          ),
+      ],
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -68,6 +159,8 @@ class QuranCopyPage extends StatelessWidget {
                 OutlinedButton(onPressed: reload, child: const Text('Reload')),
               ],
             ),
+            const SizedBox(height: 16),
+            _actions(context, copy, all, reload),
             const SizedBox(height: 24),
             Wrap(
               spacing: 32,
@@ -89,11 +182,11 @@ class QuranCopyPage extends StatelessWidget {
             const SizedBox(height: 16),
             Text('Surahs', style: titles.titleMedium),
             const SizedBox(height: 8),
-            _PageList('Surah', surahKeys, copy.surahPages),
+            PageListView('Surah', surahKeys, copy.surahPages),
             const SizedBox(height: 24),
             Text('Juz', style: titles.titleMedium),
             const SizedBox(height: 8),
-            _PageList('Juz', juzKeys, copy.juzPages),
+            PageListView('Juz', juzKeys, copy.juzPages),
           ],
         ),
       ),
@@ -253,36 +346,6 @@ class _Fact extends StatelessWidget {
           Expanded(child: value),
         ],
       ),
-    );
-  }
-}
-
-/// Every surah or juz with the page it starts on. One that the server did not
-/// give says so, and is not left out.
-class _PageList extends StatelessWidget {
-  const _PageList(this.what, this.keys, this.pages);
-
-  final String what;
-  final List<String> keys;
-  final Map<String, int> pages;
-
-  @override
-  Widget build(BuildContext context) {
-    return Wrap(
-      spacing: 8,
-      runSpacing: 4,
-      children: [
-        for (final (index, key) in keys.indexed)
-          SizedBox(
-            width: 170,
-            child: Text(
-              '$what ${index + 1}: ${switch (pages[key]) {
-                null => 'missing',
-                final page => 'page $page',
-              }}',
-            ),
-          ),
-      ],
     );
   }
 }

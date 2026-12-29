@@ -1,30 +1,38 @@
-/// Page 2 of `docs/plan.md`: the list of Quran copies. It only reads.
+/// Page 2 of `docs/plan.md`: the list of Quran copies, and the way to add one.
 library;
 
 import 'package:flutter/material.dart';
 
 import 'api.dart';
 import 'quran_copy.dart';
+import 'quran_copy_form.dart';
 import 'quran_copy_page.dart';
 import 'quran_parts.dart';
 import 'states.dart';
+import 'transport.dart';
 import 'transport_stub.dart'
-    if (dart.library.js_interop) 'transport_web.dart';
+    if (dart.library.js_interop) 'transport_web.dart' as browser;
 
 class QuranCopiesPage extends StatelessWidget {
-  const QuranCopiesPage(this.api, {super.key, this.openTab = openInNewTab});
+  const QuranCopiesPage(
+    this.api, {
+    super.key,
+    this.openTab = browser.openInNewTab,
+    this.pickFile = browser.pickFile,
+  });
 
   final Api api;
 
   /// Opens a PDF. Tests give their own.
   final void Function(Uri url) openTab;
 
+  /// Asks for a file to upload. Tests give their own.
+  final PickFile pickFile;
+
   @override
   Widget build(BuildContext context) {
     return LoadView<List<QuranCopy>>(
       load: () => readCopies(api),
-      isEmpty: (copies) => copies.isEmpty,
-      empty: 'No Quran copies on this server yet.\n$firebaseNote',
       builder: (context, copies, reload) => Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -36,26 +44,61 @@ class QuranCopiesPage extends StatelessWidget {
                   child: Text('$firebaseNote\nClick a row to open the copy.'),
                 ),
                 const SizedBox(width: 16),
+                FilledButton.icon(
+                  onPressed: () => _add(context, copies, reload),
+                  icon: const Icon(Icons.add),
+                  label: const Text('Add a copy'),
+                ),
+                const SizedBox(width: 8),
                 OutlinedButton(onPressed: reload, child: const Text('Reload')),
               ],
             ),
           ),
-          Expanded(child: _BothWays(child: _table(context, copies, reload))),
+          Expanded(
+            child: copies.isEmpty
+                ? const Notice('No Quran copies on this server yet.')
+                : _BothWays(child: _table(context, copies, reload)),
+          ),
         ],
       ),
     );
   }
 
+  /// Opens the new copy once it is saved, to review it.
+  Future<void> _add(
+    BuildContext context,
+    List<QuranCopy> copies,
+    VoidCallback reload,
+  ) async {
+    final saved = await Navigator.of(context).push(
+      MaterialPageRoute<String>(
+        builder: (_) => QuranCopyForm(
+          api: api,
+          all: copies,
+          pickFile: pickFile,
+          openTab: openTab,
+        ),
+      ),
+    );
+    if (!context.mounted) return;
+    if (saved == null) return reload();
+    await _open(context, saved, reload);
+  }
+
   /// Reads the list again on the way back, as the copy may have changed.
   Future<void> _open(
     BuildContext context,
-    QuranCopy copy,
+    String id,
     VoidCallback reload,
   ) async {
     await Navigator.of(context).push(
       MaterialPageRoute<void>(
-        builder: (_) =>
-            QuranCopyPage(api: api, id: copy.id, openTab: openTab),
+        builder: (_) => QuranCopyPage(
+          api: api,
+          id: id,
+          openTab: openTab,
+          pickFile: pickFile,
+        ),
       ),
     );
     if (context.mounted) reload();
@@ -86,7 +129,7 @@ class QuranCopiesPage extends StatelessWidget {
         for (final copy in copies)
           DataRow(
             key: ValueKey(copy.id),
-            onSelectChanged: (_) => _open(context, copy, reload),
+            onSelectChanged: (_) => _open(context, copy.id, reload),
             cells: [
               DataCell(Text('${copy.position}')),
               DataCell(

@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 
+import 'package:islam_mob_admin/quran_copy.dart';
 import 'package:islam_mob_admin/settings.dart';
 import 'package:islam_mob_admin/transport.dart';
 
@@ -18,6 +19,56 @@ const password = 'a-development-password';
 
 ApiResponse reply(int status, [Object? json]) =>
     ApiResponse(status, json == null ? '' : jsonEncode(json));
+
+String hash(String digit) => digit * 64;
+
+/// A copy object with every field, as in `docs/api.md` section 5. The file
+/// addresses point elsewhere on purpose: the panel must not follow them.
+Map<String, Object?> copyJson(
+  String id, {
+  String state = 'draft',
+  String name = 'Example Mushaf',
+  String description = 'Short description',
+  String language = 'en',
+  int position = 1,
+  String file = '1',
+  String? preview = 'a',
+  Map<String, Object?>? review,
+  String? replacedBy,
+  bool? replacementComing,
+}) {
+  final published = !['draft', 'checked'].contains(state);
+  return {
+    'id': id,
+    'name': name,
+    'description': description,
+    'language': language,
+    'preview_url': preview == null
+        ? null
+        : 'https://elsewhere.example.org/preview.jpg',
+    'pdf': {
+      'url': 'https://elsewhere.example.org/copy.pdf',
+      'size_bytes': 104857600,
+      'sha256': hash(file),
+    },
+    'preview_file': preview == null ? null : '${hash(preview)}.jpg',
+    'pdf_file': '${hash(file)}.pdf',
+    'sorah_to_page_numbers': {
+      for (var n = 1; n <= 114; n++) 'quranSorahName$n': n + 1,
+    },
+    'juz_to_page_numbers': {for (var n = 1; n <= 30; n++) '$n': n * 20},
+    'position': position,
+    'hidden': state != 'published',
+    'state': state,
+    'revision': 3,
+    'review': review,
+    'published_at': published ? '2026-12-28T12:05:00Z' : null,
+    'withdrawn_at': state == 'withdrawn' ? '2026-12-28T12:30:00Z' : null,
+    'replaced_by': replacedBy,
+    'replacement_coming': replacementComing,
+    'updated_at': '2026-12-28T12:00:00Z',
+  };
+}
 
 /// The backend as `docs/api.md` describes it, as far as these tests need it.
 class PretendServer {
@@ -49,12 +100,170 @@ class PretendServer {
   /// The body of each settings save that was sent, in order.
   List<Object?> get saved => [
     for (final request in requests)
-      if (request.method == 'PUT') jsonDecode(request.body!),
+      if (request.method == 'PUT') jsonDecode(request.body! as String),
+  ];
+
+  /// The Quran copies by id, as `GET /v1/admin/mushafs` gives them.
+  final copies = <String, Map<String, Object?>>{};
+
+  /// Puts copies on the server past the panel.
+  void hold(List<Map<String, Object?>> held) {
+    for (final copy in held) {
+      copies[copy['id']! as String] = copy;
+    }
+  }
+
+  /// The names of the uploaded files. Those of [copyJson] are there already.
+  final files = <String>{
+    '${hash('1')}.pdf',
+    '${hash('2')}.pdf',
+    '${hash('a')}.jpg',
+    '${hash('b')}.jpg',
+  };
+  int _uploads = 0;
+
+  ApiResponse _upload(ApiRequest request) {
+    final ending = const {
+      'application/pdf': 'pdf',
+      'image/jpeg': 'jpg',
+      'image/png': 'png',
+      'image/webp': 'webp',
+    }[request.headers['Content-Type']];
+    if (ending == null) return reply(415, {'detail': 'Wrong type'});
+    final sha256 = '${++_uploads}'.padLeft(64, 'e');
+    files.add('$sha256.$ending');
+    return reply(201, {
+      'name': '$sha256.$ending',
+      'url': 'https://elsewhere.example.org/$sha256.$ending',
+      'size_bytes': (request.body! as PickedFile).size,
+      'sha256': sha256,
+    });
+  }
+
+  /// The state of a copy that is not withdrawn, as the server works it out.
+  static String _state(Map<String, Object?> copy) {
+    if (copy['published_at'] == null) {
+      final review = copy['review'] as Map?;
+      return review?['result'] == 'passed' ? 'checked' : 'draft';
+    }
+    return copy['hidden']! as bool ? 'hidden' : 'published';
+  }
+
+  /// The rules of the backend's `app/mushafs.py` for `PUT`.
+  ApiResponse _put(String id, ApiRequest request) {
+    final sent = jsonDecode(request.body! as String) as Map<String, Object?>;
+    const fields = {
+      'name',
+      'description',
+      'language',
+      'preview_file',
+      'pdf_file',
+      'sorah_to_page_numbers',
+      'juz_to_page_numbers',
+      'position',
+    };
+    bool pages(Object? value, List<String> keys) =>
+        value is Map &&
+        value.length == keys.length &&
+        keys.every((key) => value[key] is int) &&
+        [for (final key in keys) value[key] as int].indexed.every(
+          (page) =>
+              page.$2 >= (page.$1 == 0 ? 1 : value[keys[page.$1 - 1]] as int),
+        );
+    bool text(Object? value, int longest) =>
+        value is String &&
+        value.trim().isNotEmpty &&
+        value.runes.length <= longest;
+    final old = copies[id];
+    final position = sent['position'];
+    if (!fields.containsAll(sent.keys) ||
+        sent.length != fields.length ||
+        !text(sent['name'], 100) ||
+        !text(sent['description'], 500) ||
+        !const ['ar', 'en'].contains(sent['language']) ||
+        !files.contains(sent['preview_file']) &&
+            old?['preview_file'] != sent['preview_file'] ||
+        !files.contains(sent['pdf_file']) &&
+            old?['pdf_file'] != sent['pdf_file'] ||
+        !pages(sent['sorah_to_page_numbers'], surahKeys) ||
+        !pages(sent['juz_to_page_numbers'], juzKeys) ||
+        position is! int ||
+        position < 1 ||
+        position > 1000 ||
+        old == null && !RegExp(r'^[a-z0-9][a-z0-9_-]{2,39}$').hasMatch(id)) {
+      return reply(422, {'detail': []});
+    }
+    if (old != null && old['published_at'] != null) {
+      return reply(409, {'detail': 'A published copy is never changed'});
+    }
+    final content = fields.difference({'position'});
+    final sameContent =
+        old != null &&
+        content.every((key) => jsonEncode(old[key]) == jsonEncode(sent[key]));
+    final sha256 = (sent['pdf_file']! as String).split('.').first;
+    final copy = <String, Object?>{
+      'id': id,
+      ...sent,
+      'preview_url': 'https://elsewhere.example.org/preview.jpg',
+      'pdf': {
+        'url': 'https://elsewhere.example.org/copy.pdf',
+        'size_bytes': 2048,
+        'sha256': sha256,
+      },
+      'hidden': true,
+      'revision': old == null ? 1 : (old['revision']! as int) + 1,
+      'review': sameContent ? old['review'] : null,
+      'published_at': null,
+      'withdrawn_at': null,
+      'replaced_by': null,
+      'replacement_coming': null,
+      'updated_at': '2026-12-29T13:00:00Z',
+    };
+    copy['state'] = _state(copy);
+    copies[id] = copy;
+    return reply(old == null ? 201 : 200, copy);
+  }
+
+  /// The rules of the backend's `app/mushafs.py` for a review.
+  ApiResponse _review(String id, ApiRequest request) {
+    final sent = jsonDecode(request.body! as String) as Map;
+    final copy = copies[id];
+    if (copy == null) return reply(404, {'detail': 'No such copy'});
+    if (sent['revision'] != copy['revision']) {
+      return reply(409, {
+        'detail': 'The copy has changed since you looked at it: load it again',
+      });
+    }
+    final state = copy['state']! as String;
+    if (state == 'withdrawn') return reply(409, {'detail': 'Withdrawn'});
+    if (state == 'published' && copy['review'] != null) {
+      return reply(409, {'detail': 'Hide the copy before reviewing it again'});
+    }
+    final next = <String, Object?>{
+      ...copy,
+      'review': {
+        'result': sent['result'],
+        'date': sent['date'],
+        'note': sent['note'],
+      },
+      'revision': (copy['revision']! as int) + 1,
+      if (state == 'published' && sent['result'] == 'failed') 'hidden': true,
+    };
+    next['state'] = _state(next);
+    copies[id] = next;
+    return reply(200, next);
+  }
+
+  /// The body of each request of [method] to a path with [part], decoded.
+  List<Object?> sent(String method, String part) => [
+    for (final request in requests)
+      if (request.method == method && request.url.path.contains(part))
+        jsonDecode(request.body! as String),
   ];
 
   /// The server's own rules, as in the backend's `app/app_settings.py`.
   ApiResponse save(String platform, ApiRequest request) {
-    final sent = jsonDecode(request.body!) as Map;
+    final sent = jsonDecode(request.body! as String) as Map;
     final latest = sent['latest_version'];
     final minimum = sent['min_supported_version'];
     final confirm = sent['confirm_min_supported_version'];
@@ -94,17 +303,25 @@ class PretendServer {
   /// As `create-admin` does: every token stops working.
   void endSessions() => _token = null;
 
+  /// `METHOD /path` whose work is done, but whose answer never arrives.
+  final lost = <String>{};
+
   Future<ApiResponse> send(ApiRequest request) async {
     requests.add(request);
     if (down) throw StateError('secret detail');
     final route = '${request.method} ${request.url.path}';
     if (answers[route] case final answer?) return answer();
+    final answer = _serve(route, request);
+    if (lost.contains(route)) throw StateError('the answer was lost');
+    return answer;
+  }
 
+  ApiResponse _serve(String route, ApiRequest request) {
     if (route == 'GET /health') {
       return reply(200, {'status': 'ok', 'environment': environment});
     }
     if (route == 'POST /v1/admin/login') {
-      final sent = jsonDecode(request.body!) as Map;
+      final sent = jsonDecode(request.body! as String) as Map;
       if (sent.length != 2) return reply(422, {'detail': []});
       if (sent['email'] != email || sent['password'] != password) {
         return reply(401, {'detail': 'Wrong email or password'});
@@ -129,7 +346,18 @@ class PretendServer {
       case 'PUT /v1/admin/app-settings/android':
         return save('android', request);
       case 'GET /v1/admin/mushafs':
-        return reply(200, {'mushafs': <Object>[]});
+        return reply(200, {'mushafs': copies.values.toList()});
+      case 'POST /v1/admin/files':
+        return _upload(request);
+    }
+    final path = request.url.pathSegments;
+    if (path.length >= 4 && path[2] == 'mushafs') {
+      if (request.method == 'PUT' && path.length == 4) {
+        return _put(path[3], request);
+      }
+      if (request.method == 'POST' && path.length == 5 && path[4] == 'review') {
+        return _review(path[3], request);
+      }
     }
     return reply(404, {'detail': 'Not found'});
   }

@@ -2,6 +2,8 @@
 /// `docs/api.md` that the panel needs to show one truthfully.
 library;
 
+import 'package:flutter/foundation.dart';
+
 import 'api.dart';
 import 'settings.dart';
 
@@ -126,6 +128,40 @@ class QuranCopy {
   final String? replacedBy;
   final bool? replacementComing;
   final String updatedAt;
+
+  /// The eight fields that `PUT` sends, as saved.
+  Map<String, Object?> get content => {
+    'name': name,
+    'description': description,
+    'language': language,
+    'preview_file': previewFile,
+    'pdf_file': pdfFile,
+    'sorah_to_page_numbers': surahPages,
+    'juz_to_page_numbers': juzPages,
+    'position': position,
+  };
+
+  /// Whether [other] holds the same eight fields. The revision alone does not
+  /// say so: a copy deleted and added again starts at 1 once more.
+  bool sameContent(Map<String, Object?> other) =>
+      content.entries.every((field) {
+        final value = field.value;
+        return value is Map
+            ? mapEquals(value, other[field.key] as Map?)
+            : value == other[field.key];
+      });
+
+  /// Only a copy that was never published can be changed.
+  bool get canEdit =>
+      state == CopyState.draft || state == CopyState.checked;
+
+  /// A published copy takes a review only if it has none (an imported one), and
+  /// a withdrawn copy takes none.
+  bool get canReview => switch (state) {
+    CopyState.draft || CopyState.checked || CopyState.hidden => true,
+    CopyState.published => review == null,
+    CopyState.withdrawn => false,
+  };
 }
 
 Map<String, int> _pages(Map<String, Object?> json) => {
@@ -172,14 +208,12 @@ bool isServed(String file, List<QuranCopy> all) {
   return users.isEmpty || users.any((copy) => copy.state != CopyState.withdrawn);
 }
 
-/// What `GET /v1/mushafs` tells phones about a withdrawn [copy] (`docs/api.md`,
-/// section 4): a replacement that was withdrawn too is followed, and one that
-/// is not published means the fix is coming.
-({String? replacedBy, bool coming}) toldToPhones(
+/// The replacement of a withdrawn [copy], followed through replacements that
+/// were withdrawn too.
+({String? replacedBy, bool coming}) _followed(
   QuranCopy copy,
-  List<QuranCopy> all,
+  Map<String, QuranCopy> byId,
 ) {
-  final byId = {for (final other in all) other.id: other};
   var target = copy.replacedBy;
   var coming = copy.replacementComing ?? false;
   final seen = {copy.id};
@@ -191,8 +225,33 @@ bool isServed(String file, List<QuranCopy> all) {
     target = next.replacedBy;
     coming = next.replacementComing ?? false;
   }
+  return (replacedBy: target, coming: coming);
+}
+
+/// What `GET /v1/mushafs` tells phones about a withdrawn [copy] (`docs/api.md`,
+/// section 4): a replacement that was withdrawn too is followed, and one that
+/// is not published means the fix is coming.
+({String? replacedBy, bool coming}) toldToPhones(
+  QuranCopy copy,
+  List<QuranCopy> all,
+) {
+  final byId = {for (final other in all) other.id: other};
+  final told = _followed(copy, byId);
+  final target = told.replacedBy;
   if (target != null && byId[target]?.state != CopyState.published) {
     return (replacedBy: null, coming: true);
   }
-  return (replacedBy: target, coming: coming);
+  return told;
+}
+
+/// The withdrawn copies whose correction, directly or through other withdrawn
+/// ones, is [copy]. Hiding it would leave their phones with none to download.
+List<String> withdrawnLeadingTo(QuranCopy copy, List<QuranCopy> all) {
+  final byId = {for (final other in all) other.id: other};
+  return [
+    for (final other in all)
+      if (other.state == CopyState.withdrawn &&
+          _followed(other, byId).replacedBy == copy.id)
+        other.id,
+  ];
 }

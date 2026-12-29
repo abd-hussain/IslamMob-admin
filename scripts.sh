@@ -26,7 +26,8 @@ case "${1:-}" in
       --dart-define-from-file="$config" ;;
   test)
     $FLUTTER test
-    $FLUTTER test --platform chrome test/transport_web_test.dart ;;
+    # The input rules again: a browser does not read JSON numbers as tests do.
+    $FLUTTER test --platform chrome test/transport_web_test.dart test/quran_rules_test.dart ;;
   check)  # analysis, then a build
     fonts
     $FLUTTER analyze

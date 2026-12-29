@@ -35,8 +35,14 @@ class Api extends ChangeNotifier {
 
   static const sessionLength = Duration(hours: 8);
   static const _wait = Duration(seconds: 30);
+
+  /// A Quran file can be hundreds of MB.
+  static const _uploadWait = Duration(minutes: 30);
+  static const _json = 'application/json';
   static const _mayHaveSaved =
       'It may have saved: reload and check before you try again.';
+  static const _uploadAgain =
+      'Try the upload again: the server keeps the same file only once.';
 
   final PanelSettings settings;
   final Send send;
@@ -57,7 +63,8 @@ class Api extends ChangeNotifier {
     final answer = await _request(
       'POST',
       '/v1/admin/login',
-      body: {'email': email, 'password': password},
+      contentType: _json,
+      body: jsonEncode({'email': email, 'password': password}),
       noAnswer: 'No answer from the server. Try again.',
       serverFault: 'Try again.',
     );
@@ -121,6 +128,36 @@ class Api extends ChangeNotifier {
     String method,
     String path, {
     Map<String, Object?>? body,
+  }) => _change(
+    method,
+    path,
+    contentType: body == null ? null : _json,
+    body: body == null ? null : jsonEncode(body),
+    wait: _wait,
+    noAnswer: 'No answer from the server. $_mayHaveSaved',
+    serverFault: _mayHaveSaved,
+  );
+
+  /// Sends a file, which is itself the body. A change like any other.
+  Future<Object?> upload(String path, PickedFile file, String contentType) =>
+      _change(
+        'POST',
+        path,
+        contentType: contentType,
+        body: file,
+        wait: _uploadWait,
+        noAnswer: 'No answer from the server. $_uploadAgain',
+        serverFault: _uploadAgain,
+      );
+
+  Future<Object?> _change(
+    String method,
+    String path, {
+    required String? contentType,
+    required Object? body,
+    required Duration wait,
+    required String noAnswer,
+    required String serverFault,
   }) async {
     _requireToken();
     await _confirmServer('Nothing was sent.');
@@ -130,11 +167,13 @@ class Api extends ChangeNotifier {
       method,
       path,
       token: token,
+      contentType: contentType,
       body: body,
-      noAnswer: 'No answer from the server. $_mayHaveSaved',
-      serverFault: _mayHaveSaved,
+      wait: wait,
+      noAnswer: noAnswer,
+      serverFault: serverFault,
     );
-    return _result(answer, token, _mayHaveSaved);
+    return _result(answer, token, serverFault);
   }
 
   /// Throws unless the server still names this environment. For a page that
@@ -167,7 +206,9 @@ class Api extends ChangeNotifier {
     String method,
     String path, {
     String? token,
-    Map<String, Object?>? body,
+    String? contentType,
+    Object? body,
+    Duration wait = _wait,
     required String noAnswer,
     required String serverFault,
   }) async {
@@ -179,12 +220,12 @@ class Api extends ChangeNotifier {
             settings.url(path),
             headers: {
               if (token != null) 'Authorization': 'Bearer $token',
-              if (body != null) 'Content-Type': 'application/json',
+              if (contentType != null) 'Content-Type': contentType,
             },
-            body: body == null ? null : jsonEncode(body),
+            body: body,
           ),
         ),
-      ).timeout(_wait);
+      ).timeout(wait);
     } catch (_) {
       // The browser's own words can name addresses and are no help.
       throw ApiError(noAnswer);

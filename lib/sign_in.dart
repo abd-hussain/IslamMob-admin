@@ -1,8 +1,11 @@
 import 'package:flutter/material.dart';
 
 import 'api.dart';
+import 'quran_parts.dart';
 
-/// For the title bar of every page a signed-in admin sees.
+/// For the title bar of every page a signed-in admin sees. Inside a
+/// [LeaveGuard], it keeps the guard's rules: it asks before typed input is
+/// dropped, and waits while the page saves.
 class SignOutButton extends StatefulWidget {
   const SignOutButton(this.api, {super.key});
 
@@ -15,9 +18,25 @@ class SignOutButton extends StatefulWidget {
 class _SignOutButtonState extends State<SignOutButton> {
   bool _leaving = false;
 
+  LeaveGuard? get _guard =>
+      context.findAncestorWidgetOfExactType<LeaveGuard>();
+
   Future<void> _signOut() async {
     setState(() => _leaving = true);
-    await widget.api.signOut();
+    final guard = _guard;
+    final leave =
+        guard == null ||
+        !guard.dirty ||
+        await askToConfirm(
+          context,
+          where: guard.where,
+          lines: const [
+            'Sign out without saving? What you typed here is lost.',
+          ],
+          yes: 'Sign out',
+          no: 'Stay',
+        );
+    if (leave) await widget.api.signOut();
     if (mounted) setState(() => _leaving = false);
   }
 
@@ -25,7 +44,7 @@ class _SignOutButtonState extends State<SignOutButton> {
   Widget build(BuildContext context) => Padding(
     padding: const EdgeInsetsDirectional.only(end: 12),
     child: TextButton.icon(
-      onPressed: _leaving ? null : _signOut,
+      onPressed: _leaving || (_guard?.busy ?? false) ? null : _signOut,
       icon: const Icon(Icons.logout),
       label: const Text('Sign out'),
     ),

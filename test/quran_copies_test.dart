@@ -16,56 +16,6 @@ import 'pretend_server.dart';
 
 const list = 'GET /v1/admin/mushafs';
 
-String hash(String digit) => digit * 64;
-
-/// A copy object with every field, as in `docs/api.md` section 5. The file
-/// addresses point elsewhere on purpose: the panel must not follow them.
-Map<String, Object?> copyJson(
-  String id, {
-  String state = 'draft',
-  String name = 'Example Mushaf',
-  String description = 'Short description',
-  String language = 'en',
-  int position = 1,
-  String file = '1',
-  String? preview = 'a',
-  Map<String, Object?>? review,
-  String? replacedBy,
-  bool? replacementComing,
-}) {
-  final published = !['draft', 'checked'].contains(state);
-  return {
-    'id': id,
-    'name': name,
-    'description': description,
-    'language': language,
-    'preview_url': preview == null
-        ? null
-        : 'https://elsewhere.example.org/preview.jpg',
-    'pdf': {
-      'url': 'https://elsewhere.example.org/copy.pdf',
-      'size_bytes': 104857600,
-      'sha256': hash(file),
-    },
-    'preview_file': preview == null ? null : '${hash(preview)}.jpg',
-    'pdf_file': '${hash(file)}.pdf',
-    'sorah_to_page_numbers': {
-      for (var n = 1; n <= 114; n++) 'quranSorahName$n': n + 1,
-    },
-    'juz_to_page_numbers': {for (var n = 1; n <= 30; n++) '$n': n * 20},
-    'position': position,
-    'hidden': state != 'published',
-    'state': state,
-    'revision': 3,
-    'review': review,
-    'published_at': published ? '2026-12-28T12:05:00Z' : null,
-    'withdrawn_at': state == 'withdrawn' ? '2026-12-28T12:30:00Z' : null,
-    'replaced_by': replacedBy,
-    'replacement_coming': replacementComing,
-    'updated_at': '2026-12-28T12:00:00Z',
-  };
-}
-
 const passed = {'result': 'passed', 'date': '2026-12-27', 'note': ''};
 const failed = {'result': 'failed', 'date': '2026-12-26', 'note': 'Page 4'};
 
@@ -453,15 +403,17 @@ void main() {
       expect(opened, [Uri.parse(fileAt('1', 'pdf'))]);
     });
 
-    testWidgets('has nothing that changes it, and only reads', (tester) async {
+    testWidgets('only reads when opened, with no way yet to publish', (
+      tester,
+    ) async {
       final server = serverWith(everyState());
       await open(tester, server);
       server.requests.clear();
       await openCopy(tester, 'Checked copy');
 
       expect(server.routes, [list]);
-      // Below the title bar, which has back and Sign out: Reload and Open the
-      // PDF, and nothing else.
+      // Below the title bar, which has back and Sign out: Reload, Edit, Record
+      // the review and Open the PDF, and nothing else.
       expect(
         find.descendant(
           of: find.byType(SelectionArea),
@@ -469,7 +421,7 @@ void main() {
             (widget) => widget is ButtonStyleButton,
           ),
         ),
-        findsNWidgets(2),
+        findsNWidgets(4),
       );
       expect(find.byType(TextField), findsNothing);
     });

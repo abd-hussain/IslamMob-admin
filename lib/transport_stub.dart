@@ -6,3 +6,6 @@ Future<ApiResponse> sendRequest(ApiRequest request) async =>
 
 void openInNewTab(Uri url) =>
     throw UnsupportedError('The panel runs in a browser only.');
+
+Future<PickedFile?> pickFile(String accept) async =>
+    throw UnsupportedError('The panel runs in a browser only.');
