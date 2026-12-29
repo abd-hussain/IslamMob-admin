@@ -23,13 +23,19 @@ const picture = PickedFile(
 );
 
 void main() {
-  test('the throwaway database and folder have practice names', () {
-    for (final name in ['ISLAMMOB_DATABASE_URL', 'ISLAMMOB_FILES_DIR']) {
-      final value = RegExp('export $name="([^"]+)"').firstMatch(readme)![1]!;
-      // `docs/api.md` section 3 of the backend.
-      expect(value, anyOf(endsWith('_dev'), endsWith('_test')), reason: name);
-      expect(value, contains(r'$HOME/IslamMob-trial/'), reason: name);
-    }
+  test('the practice starts its server with one command only', () {
+    final steps = readme
+        .split('## Practice run')[1]
+        .split('## For developers')[0];
+    // What the command does is tested in `practice_script_test.dart`.
+    final blocks = RegExp(r'```bash\n(.*?)```', dotAll: true)
+        .allMatches(steps)
+        .map((block) => block[1]!.trim());
+    expect(blocks, ['bash scripts.sh practice']);
+    // No setting to type, and no server command that uses development data.
+    expect(steps, isNot(contains('export ')));
+    expect(steps, isNot(contains('./scripts.sh start')));
+    expect(steps, isNot(contains('./scripts.sh create-admin')));
   });
 
   testWidgets('the steps work as written', (tester) async {

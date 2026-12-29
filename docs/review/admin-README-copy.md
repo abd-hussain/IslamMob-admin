@@ -61,27 +61,19 @@ Before you add a real Quran copy by hand, copy what Firebase has to the server (
 
 ## Practice run with made-up files
 
-This is meant to give you an empty, throwaway server for made-up files. **Nobody has run these steps with the real server yet, so don't count on them being safe.** If your development data matters to you, first run `./scripts.sh backup` inside `IslamMob-backend`.
+This starts a separate, throwaway server for made-up files. It keeps everything in a folder called `IslamMob-trial` in your home folder, not in your development data. **The command has been tested with a pretend server, not yet with the real one.** To be safe, first run `./scripts.sh backup` inside `IslamMob-backend`.
 
-Window 1, inside `IslamMob-backend` (stop the server first if it runs). Type every command of this part in this same window: a new window forgets these lines and uses your usual development data.
+Stop your usual server if it runs. If `IslamMob-trial` is still there from last time, put it in the Bin.
 
-```bash
-mkdir -p ~/IslamMob-trial
-export ISLAMMOB_ENVIRONMENT=development
-export ISLAMMOB_DATABASE_URL="sqlite:///$HOME/IslamMob-trial/trial_dev"
-export ISLAMMOB_FILES_DIR="$HOME/IslamMob-trial/files_dev"
-export ISLAMMOB_ADMIN_ORIGINS="http://localhost:8100"
-```
-
-Then make a sign-in for practice only, with a made-up email and password:
+Window 1, this time inside **`IslamMob-admin`**:
 
 ```bash
-./scripts.sh create-admin
+bash scripts.sh practice
 ```
 
-When it has finished, type `ls ~/IslamMob-trial`. It must show `trial_dev`. If it doesn't, stop: the server is using something else. If it does, type `./scripts.sh start`.
+It asks you to make a practice sign-in: use a made-up email and password, not your usual ones. **For the practice, start the server only with this command.** The commands in `IslamMob-backend` use your development data.
 
-Start window 2 as usual, open the panel and try:
+When window 1 says `Application startup complete`, start window 2 as usual, open the panel and try:
 
 1. Type a wrong password, then the right one.
 2. On **App settings**, write `2.1.0` in both boxes of iOS, press **Save iOS**, type `2.1.0`, press **Force update**.
@@ -92,13 +84,13 @@ Start window 2 as usual, open the panel and try:
    - Press **Publish**, and **Publish** again when it asks. Then press **Back**.
    - Press **Withdraw a wrong copy**, choose **No replacement** and press **Continue**. It asks once more: press **Withdraw trial_copy**. Then press **Back**.
 5. **Server off:** press the arrow at the top left to see the list. Press Ctrl+C in window 1, then **Reload** in the panel. It should say there is no answer.
-6. **Sign-in ended:** in window 1 run `./scripts.sh create-admin`, then `./scripts.sh start`. Press **Retry** in the panel. It asks you to sign in again, then shows the page.
+6. **Sign-in ended:** in window 1 type `bash scripts.sh practice` again and make the practice sign-in again. Press **Retry** in the panel. It asks you to sign in again, then shows the page.
 
-**Afterwards:** stop both, close window 1 (so it forgets the throwaway settings) and put the `IslamMob-trial` folder of your home folder in the Bin.
+**Afterwards:** stop both (Ctrl+C in window 1) and put the `IslamMob-trial` folder of your home folder in the Bin.
 
 ## For developers
 
-`bash scripts.sh start` uses the development settings; `start prod` uses `config/prod.json`.
+`bash scripts.sh start` uses the development settings; `start prod` uses `config/prod.json`. `practice` runs the backend from `../IslamMob-backend` with throwaway settings (`test/practice_script_test.dart`).
 
 ```bash
 bash scripts.sh test    # widget tests, then the browser tests in Chrome

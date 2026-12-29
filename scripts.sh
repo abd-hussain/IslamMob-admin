@@ -1,5 +1,5 @@
 #!/bin/bash
-# bash scripts.sh start [dev|prod] | test | check | fonts
+# bash scripts.sh start [dev|prod] | practice | test | check | fonts
 set -e
 cd "$(dirname "$0")"
 # GitHub has no fvm, and sets FLUTTER=flutter with the same pinned version.
@@ -15,7 +15,36 @@ fonts() {
   done
 }
 
+# The panel talks to whatever is on port 8000. A server already there is probably
+# the one with your development data, so the practice stops.
+nothing_on_8000() {
+  local code=0
+  curl --silent --output /dev/null --noproxy '*' --max-time 3 http://localhost:8000/health || code=$?
+  # 7 is curl's "nobody is listening". Anything else is not safe to go on with.
+  [ "$code" = 7 ] && return
+  echo "A server may already be running. Stop it (Ctrl+C in its window), then try again."
+  exit 1
+}
+
 case "${1:-}" in
+  practice)  # a throwaway server for made-up files, never your development data
+    backend=../IslamMob-backend
+    [ -f "$backend/scripts.sh" ] || { echo "Cannot find IslamMob-backend next to IslamMob-admin."; exit 1; }
+    nothing_on_8000
+    # Set here, for this command only: nothing to type, and nothing stays in the window.
+    # They win over the backend's .env file.
+    export ISLAMMOB_ENVIRONMENT=development
+    export ISLAMMOB_DATABASE_URL="sqlite:///$HOME/IslamMob-trial/trial_dev"
+    export ISLAMMOB_FILES_DIR="$HOME/IslamMob-trial/files_dev"
+    export ISLAMMOB_ADMIN_ORIGINS=http://localhost:8100
+    export ISLAMMOB_PUBLIC_URL=http://localhost:8000
+    export PORT=8000
+    mkdir -p "$HOME/IslamMob-trial"
+    echo "PRACTICE server. Its data is only in $HOME/IslamMob-trial."
+    echo "Make a practice sign-in: a made-up email and password, not your usual ones."
+    bash "$backend/scripts.sh" create-admin
+    nothing_on_8000  # again: typing takes a while
+    exec bash "$backend/scripts.sh" start ;;
   start)
     config="config/${2:-dev}.json"
     [ -f "$config" ] || { echo "No $config. Use dev or prod."; exit 1; }
@@ -33,5 +62,5 @@ case "${1:-}" in
     $FLUTTER analyze
     $FLUTTER build web --no-web-resources-cdn --dart-define-from-file=config/dev.json ;;
   fonts) fonts ;;
-  *) echo "bash scripts.sh start [dev|prod]   or   test   or   check   or   fonts"; exit 1 ;;
+  *) echo "bash scripts.sh start [dev|prod]   or   practice   or   test   or   check   or   fonts"; exit 1 ;;
 esac
