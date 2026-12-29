@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import 'api.dart';
+import 'app_settings.dart';
 import 'states.dart';
 
 /// One page of the panel, as listed on the left.
@@ -16,12 +17,12 @@ class PanelSection {
   final Widget Function(BuildContext context, Api api) builder;
 }
 
-/// The two pages of the first version. Their content comes next.
+/// The two pages of the first version. The second comes next.
 const panelSections = [
   PanelSection(
     title: 'App settings',
     icon: Icons.tune,
-    builder: _notBuilt,
+    builder: _appSettings,
   ),
   PanelSection(
     title: 'Quran copies',
@@ -29,6 +30,8 @@ const panelSections = [
     builder: _notBuilt,
   ),
 ];
+
+Widget _appSettings(BuildContext context, Api api) => AppSettingsPage(api);
 
 Widget _notBuilt(BuildContext context, Api api) =>
     const Notice('This page is not built yet.');

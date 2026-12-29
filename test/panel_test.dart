@@ -34,7 +34,11 @@ class _TryPageState extends State<TryPage> {
       await widget.api.change(
         'PUT',
         '/v1/admin/app-settings/ios',
-        body: {'latest_version': _text.text},
+        body: {
+          'latest_version': _text.text,
+          'min_supported_version': '2.1.0',
+          'confirm_min_supported_version': '2.1.0',
+        },
       );
     } on ApiError catch (error) {
       result = error.message;
@@ -261,7 +265,11 @@ void main() {
       await typeAndSave(tester);
 
       expect(server.routes, ['GET /health', save]);
-      expect(server.requests.last.body, '{"latest_version":"3.0.0"}');
+      expect(
+        server.requests.last.body,
+        '{"latest_version":"3.0.0","min_supported_version":"2.1.0",'
+        '"confirm_min_supported_version":"2.1.0"}',
+      );
       expect(find.text('Saved.'), findsOneWidget);
     });
 
@@ -497,7 +505,11 @@ void main() {
       expect(find.text('IslamMob Admin · Other'), findsOneWidget);
     });
 
-    testWidgets('the real pages say they are not built yet', (tester) async {
+    testWidgets('the real panel has its two pages', (tester) async {
+      tester.view
+        ..physicalSize = const Size(1280, 800)
+        ..devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
       final server = PretendServer();
       await tester.pumpWidget(
         AdminApp(settings: development, release: false, send: server.send),
@@ -506,7 +518,9 @@ void main() {
       await signIn(tester);
 
       expect(find.text('App settings'), findsOneWidget);
-      expect(find.text('Quran copies'), findsOneWidget);
+      expect(find.text('Not filled in yet'), findsNWidgets(2));
+      await tester.tap(find.text('Quran copies'));
+      await tester.pumpAndSettle();
       expect(find.text('This page is not built yet.'), findsOneWidget);
     });
   });
