@@ -343,18 +343,30 @@ void main() {
 
     for (final (what, change) in <(String, Map<String, Object?>)>[
       ('an unknown state', {'state': 'archived'}),
+      ('a duplicate ID', {'id': 'good'}),
+      ('an invalid ID', {'id': '..'}),
+      ('a PDF with a different hash', {'pdf_file': '${hash('2')}.pdf'}),
       ('a missing name', {'name': null}),
-      ('a page that is text', {
-        'juz_to_page_numbers': {'1': '1'},
-      }),
-      ('an unknown review result', {
-        'review': {'result': 'maybe', 'date': '2026-12-27', 'note': ''},
-      }),
+      (
+        'a page that is text',
+        {
+          'juz_to_page_numbers': {'1': '1'},
+        },
+      ),
+      (
+        'an unknown review result',
+        {
+          'review': {'result': 'maybe', 'date': '2026-12-27', 'note': ''},
+        },
+      ),
     ]) {
       testWidgets('$what is an error, not a half list', (tester) async {
         await open(
           tester,
-          serverWith([copyJson('good'), {...copyJson('bad'), ...change}]),
+          serverWith([
+            copyJson('good'),
+            {...copyJson('bad'), ...change},
+          ]),
         );
 
         expect(find.textContaining('cannot read'), findsOneWidget);
@@ -403,28 +415,29 @@ void main() {
       expect(opened, [Uri.parse(fileAt('1', 'pdf'))]);
     });
 
-    testWidgets('only reads when opened, with no way yet to publish', (
-      tester,
-    ) async {
-      final server = serverWith(everyState());
-      await open(tester, server);
-      server.requests.clear();
-      await openCopy(tester, 'Checked copy');
+    testWidgets(
+      'opening a checked copy only reads and offers publish and delete',
+      (tester) async {
+        final server = serverWith(everyState());
+        await open(tester, server);
+        server.requests.clear();
+        await openCopy(tester, 'Checked copy');
 
-      expect(server.routes, [list]);
-      // Below the title bar, which has back and Sign out: Reload, Edit, Record
-      // the review and Open the PDF, and nothing else.
-      expect(
-        find.descendant(
-          of: find.byType(SelectionArea),
-          matching: find.byWidgetPredicate(
-            (widget) => widget is ButtonStyleButton,
+        expect(server.routes, [list]);
+        expect(find.text('Publish'), findsOneWidget);
+        expect(find.text('Delete'), findsOneWidget);
+        expect(
+          find.descendant(
+            of: find.byType(SelectionArea),
+            matching: find.byWidgetPredicate(
+              (widget) => widget is ButtonStyleButton,
+            ),
           ),
-        ),
-        findsNWidgets(4),
-      );
-      expect(find.byType(TextField), findsNothing);
-    });
+          findsNWidgets(6),
+        );
+        expect(find.byType(TextField), findsNothing);
+      },
+    );
 
     testWidgets('shows loading, then an error with Retry', (tester) async {
       final server = serverWith(everyState());

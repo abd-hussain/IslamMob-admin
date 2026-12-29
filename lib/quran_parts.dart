@@ -26,6 +26,7 @@ Future<bool> askToConfirm(
   required List<String> lines,
   required String yes,
   String no = 'Cancel',
+  List<Widget> Function(BuildContext)? extra,
 }) async {
   final answer = await showDialog<bool>(
     context: context,
@@ -38,7 +39,10 @@ Future<bool> askToConfirm(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             spacing: 12,
-            children: [for (final line in lines) Text(line)],
+            children: [
+              for (final line in lines) Text(line),
+              if (extra != null) ...extra(context),
+            ],
           ),
         ),
       ),
@@ -68,12 +72,16 @@ class LeaveGuard extends StatelessWidget {
     required this.dirty,
     required this.where,
     required this.child,
+    this.warning,
   });
 
   final bool busy;
   final bool dirty;
   final String where;
   final Widget child;
+
+  /// What is lost by leaving, if it is more than typed input.
+  final String? warning;
 
   @override
   Widget build(BuildContext context) {
@@ -84,7 +92,9 @@ class LeaveGuard extends StatelessWidget {
         final leave = await askToConfirm(
           context,
           where: where,
-          lines: const ['Leave without saving? What you typed here is lost.'],
+          lines: [
+            warning ?? 'Leave without saving? What you typed here is lost.',
+          ],
           yes: 'Leave',
           no: 'Stay',
         );

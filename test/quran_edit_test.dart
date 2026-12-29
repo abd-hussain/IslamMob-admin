@@ -947,7 +947,7 @@ void main() {
       expect(server.copies['one']!['state'], 'hidden');
       expect(
         find.textContaining(
-          'PRODUCTION · one: is the Quran file or a page number wrong?',
+          'PRODUCTION · one: Is the Quran file or a page number wrong?',
         ),
         findsOneWidget,
       );
@@ -1044,10 +1044,16 @@ void main() {
       expect(
         find.text(
           'Phones will have no correction to download and will say the fix is '
-          'coming, for: older, old.',
+          'coming.',
         ),
         findsOneWidget,
       );
+      expect(
+        find.textContaining('Affected copies: older, old.'),
+        findsOneWidget,
+      );
+      expect(find.text('Update replacement for older'), findsOneWidget);
+      expect(find.text('Update replacement for old'), findsOneWidget);
     });
 
     testWidgets('a copy that changed meanwhile must be looked at again', (
