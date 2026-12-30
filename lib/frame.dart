@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import 'api.dart';
 import 'app_settings.dart';
+import 'hijri_page.dart';
 import 'quran_copies.dart';
 import 'sign_in.dart';
 
@@ -18,7 +19,7 @@ class PanelSection {
   final Widget Function(BuildContext context, Api api) builder;
 }
 
-/// The two pages of the first version.
+/// The pages of the panel.
 const panelSections = [
   PanelSection(
     title: 'App settings',
@@ -30,11 +31,18 @@ const panelSections = [
     icon: Icons.menu_book,
     builder: _quranCopies,
   ),
+  PanelSection(
+    title: 'Hijri dates',
+    icon: Icons.calendar_month,
+    builder: _hijriDates,
+  ),
 ];
 
 Widget _appSettings(BuildContext context, Api api) => AppSettingsPage(api);
 
 Widget _quranCopies(BuildContext context, Api api) => QuranCopiesPage(api);
+
+Widget _hijriDates(BuildContext context, Api api) => HijriPage(api);
 
 /// What every page has around it: the title, Sign out and the list of pages.
 class PanelFrame extends StatefulWidget {

@@ -1,6 +1,6 @@
 # IslamMob admin panel
 
-The panel where you change the app's versions and manage its Quran copies. It runs in your browser and talks only to the IslamMob server.
+The panel where you change the app's versions, manage its Quran copies and enter the Hijri months. It runs in your browser and talks only to the IslamMob server.
 
 Today it runs on your Mac, for **development** only. There is no production server yet.
 
