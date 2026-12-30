@@ -38,6 +38,16 @@ void main() {
     expect(steps, isNot(contains('./scripts.sh create-admin')));
   });
 
+  test('the practice names the database file the command really uses', () {
+    final file = RegExp(r'sqlite:///\$HOME/IslamMob-trial/([^"]+)')
+        .firstMatch(File('scripts.sh').readAsStringSync())![1];
+    expect(file, 'trial_dev'); // the server's naming rule: `_dev` or `_test`
+    final line = readme
+        .split('\n')
+        .singleWhere((line) => line.startsWith('- **Database:**'));
+    expect(line, contains('`trial_dev`'));
+  });
+
   test('no help for a practice run touches the development sign-in', () {
     final help = readme
         .split('### If something is wrong')[1]

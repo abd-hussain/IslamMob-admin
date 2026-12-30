@@ -57,7 +57,7 @@ Before you add a real Quran copy by hand, copy what Firebase has to the server (
 
 | You see | Usual run | Practice run |
 |---|---|---|
-| "Cannot confirm the development server" | Start window 1, check the `ISLAMMOB_ADMIN_ORIGINS` line, press **Retry** | Ctrl+C in window 1, run `bash scripts.sh practice` there, then press **Retry** |
+| "Cannot confirm the development server" | Start window 1, check the `ISLAMMOB_ADMIN_ORIGINS` line, press **Retry** | Ctrl+C in window 1, run `bash scripts.sh practice` there, make the practice sign-in and wait for `Application startup complete`, then press **Retry** |
 | "Wrong email or password" | To set a new one, run `./scripts.sh create-admin` again | Ctrl+C in window 1, then `bash scripts.sh practice`: it makes a new practice sign-in |
 | "Too many wrong sign-in tries" | Wait 15 minutes, or run `create-admin` again | Wait 15 minutes, or do as in the row above |
 | "Your sign-in ended" | Sign in again. It lasts 8 hours, and reloading the browser signs you out | The same |
@@ -67,10 +67,10 @@ Before you add a real Quran copy by hand, copy what Firebase has to the server (
 
 This starts a separate, throwaway server for made-up files. It keeps everything in a folder called `IslamMob-trial` in your home folder, not in your development data. It needs Python 3.11 or newer, and internet the first time.
 
-**Status, 30 December 2026: not proven.** A sign-in and a backup worked on a throwaway database with settings typed by hand (report of 29 December), but the server start was refused by the trial tool, and this command has only run with a pretend server.
+**Status, 30 December 2026: not proven.** On 29 December, making the account and the backup worked on a throwaway database with settings typed by hand, but the server start was refused by the trial tool. Signing in was never tried. On 30 December nothing was allowed to run, and `bash scripts.sh practice` has never been run against the real server.
 
 - **`.env` file:** not needed, so you can skip step 2 of "Only the first time". If `IslamMob-backend` has one, the practice command's own database, files folder and panel address win over it. Its other lines, such as the upload size limit, still apply.
-- **Database:** make nothing by hand. The command makes the `IslamMob-trial` folder, and the database file appears in it by itself.
+- **Database:** make nothing by hand. The command makes the `IslamMob-trial` folder, and the database file `trial_dev` appears in it by itself.
 - **Backup:** if you have development data, first run `./scripts.sh backup` inside `IslamMob-backend`. It saves your **development** database and files, not the practice ones, into `IslamMob-data/backups_of_files_dev` in your home folder. Go on only when it says `Backup made and checked`.
 
 Stop your usual server if it runs. If `IslamMob-trial` is still there from last time, put it in the Bin.
@@ -94,7 +94,7 @@ When window 1 says `Application startup complete`, start window 2 as usual, open
    - Press **Publish**, and **Publish** again when it asks. Then press **Back**.
    - Press **Withdraw a wrong copy**, choose **No replacement** and press **Continue**. It asks once more: press **Withdraw trial_copy**. Then press **Back**.
 5. **Server off:** press the arrow at the top left to see the list. Press Ctrl+C in window 1, then **Reload** in the panel. It should say there is no answer.
-6. **Sign-in ended:** in window 1 type `bash scripts.sh practice` again and make the practice sign-in again. Press **Retry** in the panel. It asks you to sign in again, then shows the page.
+6. **Sign-in ended:** in window 1 type `bash scripts.sh practice` again and make the practice sign-in again. Wait for `Application startup complete`, then press **Retry** in the panel. It asks you to sign in again, then shows the page.
 
 **Afterwards:** press `q` in window 2 and Ctrl+C in window 1, then put the `IslamMob-trial` folder of your home folder in the Bin.
 
