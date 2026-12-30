@@ -91,10 +91,16 @@ class PretendServer {
   int _saves = 0;
 
   /// Saves past the panel, as another window or a script would.
-  void fill(String platform, String latest, String minimum) {
+  void fill(
+    String platform,
+    String latest,
+    String minimum, {
+    bool correctsPrayerTimes = false,
+  }) {
     settings[platform] = {
       'latest_version': latest,
       'min_supported_version': minimum,
+      'corrects_prayer_times': correctsPrayerTimes,
       'updated_at': '2026-12-29T12:00:${'${_saves++}'.padLeft(2, '0')}Z',
     };
   }
@@ -369,17 +375,22 @@ class PretendServer {
     final sent = jsonDecode(request.body! as String) as Map;
     final latest = sent['latest_version'];
     final minimum = sent['min_supported_version'];
+    final correctsPrayerTimes = sent.containsKey('corrects_prayer_times')
+        ? sent['corrects_prayer_times']
+        : false;
     final confirm = sent['confirm_min_supported_version'];
     bool version(Object? value) =>
         value is String && RegExp(r'^[0-9]\.[0-9]\.[0-9]$').hasMatch(value);
     const fields = [
       'latest_version',
       'min_supported_version',
+      'corrects_prayer_times',
       'confirm_min_supported_version',
     ];
     if (sent.keys.any((key) => !fields.contains(key)) ||
         !version(latest) ||
         !version(minimum) ||
+        correctsPrayerTimes is! bool ||
         (confirm != null && !version(confirm)) ||
         (minimum as String).compareTo(latest as String) > 0) {
       return reply(422, {'detail': []});
@@ -394,7 +405,7 @@ class PretendServer {
             'Confirm the higher minimum version: everyone below it must update',
       });
     }
-    fill(platform, latest, minimum);
+    fill(platform, latest, minimum, correctsPrayerTimes: correctsPrayerTimes);
     return reply(200, {'platform': platform, ...settings[platform]!});
   }
 

@@ -11,7 +11,12 @@ const _path = '/v1/admin/app-settings';
 const _platforms = {'ios': 'iOS', 'android': 'Android'};
 
 /// What the server holds for one platform. Null stands for "not filled in".
-typedef SavedVersions = ({String latest, String minimum, String updatedAt});
+typedef SavedVersions = ({
+  String latest,
+  String minimum,
+  bool correctsPrayerTimes,
+  String updatedAt,
+});
 
 /// Three single digits, because version 2.1.0 compares versions without the
 /// dots. So they also sort as text.
@@ -39,7 +44,18 @@ SavedVersions? _saved(Object? json) => switch (json) {
     'min_supported_version': final String minimum,
     'updated_at': final String updatedAt,
   } =>
-    (latest: latest, minimum: minimum, updatedAt: updatedAt),
+    (
+      latest: latest,
+      minimum: minimum,
+      correctsPrayerTimes: switch (json) {
+        {'corrects_prayer_times': final bool value} => value,
+        {'corrects_prayer_times': _} => throw const FormatException(
+          'Invalid prayer times setting',
+        ),
+        _ => false, // Older servers omit the field.
+      },
+      updatedAt: updatedAt,
+    ),
   _ => throw const FormatException('Not app settings'),
 };
 
@@ -117,6 +133,7 @@ class _PlatformCardState extends State<_PlatformCard> {
   late SavedVersions? _now = widget.loaded;
   late final _latest = TextEditingController(text: _now?.latest);
   late final _minimum = TextEditingController(text: _now?.minimum);
+  late bool _correctsPrayerTimes = _now?.correctsPrayerTimes ?? false;
   bool _busy = false;
   String? _message;
   bool _failed = false;
@@ -135,11 +152,17 @@ class _PlatformCardState extends State<_PlatformCard> {
 
   /// Shows what the server holds now. A field the founder has not edited
   /// follows it, so an old value is not saved back over a newer one. Typed
-  /// text stays.
+  /// text stays. A reminder about other versions is out of date and goes.
   void _show(SavedVersions? now) {
+    if (now?.latest != _now?.latest || now?.minimum != _now?.minimum) {
+      _reminder = null;
+    }
     if (_latest.text == (_now?.latest ?? '')) _latest.text = now?.latest ?? '';
     if (_minimum.text == (_now?.minimum ?? '')) {
       _minimum.text = now?.minimum ?? '';
+    }
+    if (_correctsPrayerTimes == (_now?.correctsPrayerTimes ?? false)) {
+      _correctsPrayerTimes = now?.correctsPrayerTimes ?? false;
     }
     _now = now;
   }
@@ -176,7 +199,9 @@ class _PlatformCardState extends State<_PlatformCard> {
     final shown = _now;
     final problem = versionsProblem(latest, minimum);
     if (problem != null) return _say(problem);
-    if (shown?.latest == latest && shown?.minimum == minimum) {
+    if (shown?.latest == latest &&
+        shown?.minimum == minimum &&
+        shown?.correctsPrayerTimes == _correctsPrayerTimes) {
       return _say('Nothing changed, so nothing was sent.', failed: false);
     }
     // The same rule as the server's: the first minimum, or a higher one.
@@ -185,7 +210,6 @@ class _PlatformCardState extends State<_PlatformCard> {
     setState(() {
       _busy = true;
       _message = null;
-      _reminder = null;
     });
     try {
       final confirmed = await showDialog<bool>(
@@ -197,6 +221,7 @@ class _PlatformCardState extends State<_PlatformCard> {
           shown: shown,
           latest: latest,
           minimum: minimum,
+          correctsPrayerTimes: _correctsPrayerTimes,
           forced: forced,
         ),
       );
@@ -243,11 +268,14 @@ class _PlatformCardState extends State<_PlatformCard> {
         body: {
           'latest_version': latest,
           'min_supported_version': minimum,
+          'corrects_prayer_times': _correctsPrayerTimes,
           if (forced) 'confirm_min_supported_version': minimum,
         },
       );
       final saved = _saved(answer);
-      if (saved == null) throw const FormatException('Empty answer');
+      if (saved == null || saved.correctsPrayerTimes != _correctsPrayerTimes) {
+        throw const FormatException('Unconfirmed prayer times setting');
+      }
       _done(saved, 'Saved.');
     } on ApiError catch (error) {
       await _afterFailure(error, shown, latest, minimum);
@@ -293,7 +321,8 @@ class _PlatformCardState extends State<_PlatformCard> {
     final mayHaveSaved = status == null || status < 300 || status >= 500;
     if (mayHaveSaved &&
         after?.latest == latest &&
-        after?.minimum == minimum) {
+        after?.minimum == minimum &&
+        after?.correctsPrayerTimes == _correctsPrayerTimes) {
       return _done(after!, 'Saved: the server now has these values.');
     }
     setState(() => _show(after));
@@ -305,13 +334,17 @@ class _PlatformCardState extends State<_PlatformCard> {
 
   void _done(SavedVersions saved, String message) {
     if (!mounted) return;
+    // A switch-only save has no version change to copy to Firebase.
+    final versionsChanged =
+        _now?.latest != saved.latest || _now?.minimum != saved.minimum;
     setState(() {
       _now = saved;
       _latest.text = saved.latest;
       _minimum.text = saved.minimum;
+      _correctsPrayerTimes = saved.correctsPrayerTimes;
       _message = message;
       _failed = false;
-      if (widget.api.settings.environment == 'production') {
+      if (versionsChanged && widget.api.settings.environment == 'production') {
         _reminder =
             'Now Firebase, by hand, once the store shows these versions: in '
             'version/${widget.platform} set latestVersion to ${saved.latest} '
@@ -341,6 +374,8 @@ class _PlatformCardState extends State<_PlatformCard> {
                     ? 'Not filled in yet'
                     : 'Saved now: latest ${now.latest}, '
                           'minimum ${now.minimum}\n'
+                          'This update corrects prayer times: '
+                          '${now.correctsPrayerTimes ? 'on' : 'off'}\n'
                           'Last saved: ${_when(now.updatedAt)}',
               ),
               const SizedBox(height: 16),
@@ -370,6 +405,20 @@ class _PlatformCardState extends State<_PlatformCard> {
                       'the version in the store.',
                   helperMaxLines: 3,
                 ),
+              ),
+              const SizedBox(height: 16),
+              SwitchListTile(
+                key: Key('${widget.platform}-corrects-prayer-times'),
+                contentPadding: EdgeInsets.zero,
+                title: const Text('This update corrects prayer times'),
+                subtitle: const Text(
+                  'When on, the app hides prayer times in the message '
+                  'that tells people they must update.',
+                ),
+                value: _correctsPrayerTimes,
+                onChanged: _busy
+                    ? null
+                    : (value) => setState(() => _correctsPrayerTimes = value),
               ),
               const SizedBox(height: 16),
               Row(
@@ -430,6 +479,7 @@ class _Confirmation extends StatefulWidget {
     required this.shown,
     required this.latest,
     required this.minimum,
+    required this.correctsPrayerTimes,
     required this.forced,
   });
 
@@ -437,6 +487,7 @@ class _Confirmation extends StatefulWidget {
   final SavedVersions? shown;
   final String latest;
   final String minimum;
+  final bool correctsPrayerTimes;
   final bool forced;
 
   @override
@@ -490,6 +541,18 @@ class _ConfirmationState extends State<_Confirmation> {
               ],
               Text(_change('Latest', widget.shown?.latest, widget.latest)),
               Text(_change('Minimum', widget.shown?.minimum, widget.minimum)),
+              Text(
+                _change(
+                  'This update corrects prayer times',
+                  widget.shown?.correctsPrayerTimes == true ? 'on' : 'off',
+                  widget.correctsPrayerTimes ? 'on' : 'off',
+                ),
+              ),
+              Text(
+                'People who must update will '
+                '${widget.correctsPrayerTimes ? 'not' : 'still'} see prayer '
+                'times in that message.',
+              ),
               const SizedBox(height: 12),
               Text(
                 'Apps reading this server offer an update below '
