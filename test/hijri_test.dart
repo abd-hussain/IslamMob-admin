@@ -89,8 +89,10 @@ Future<void> typeDay(WidgetTester tester, String day) async {
   await tester.pump();
 }
 
-String typedDay(WidgetTester tester) =>
-    tester.widget<TextField>(byKey('hijri-day')).controller!.text;
+String field(WidgetTester tester, String key) =>
+    tester.widget<TextField>(byKey(key)).controller!.text;
+
+String typedDay(WidgetTester tester) => field(tester, 'hijri-day');
 
 /// Picks Jordan's authority in the table, types [day] and presses Save.
 Future<void> saveJordan(WidgetTester tester, String day) async {
@@ -191,6 +193,71 @@ void main() {
       expect(namesProblem('Umm al-Qura', 'دار'), contains('calculated'));
       expect(namesProblem('Calendar', 'أم القرى'), contains('calculated'));
       expect(namesProblem('a' * 101, 'دار'), contains('100'));
+    });
+
+    test('Umm al-Qura is refused with its vowel marks too', () {
+      expect(namesProblem('Calendar', 'أُمّ القُرَى'), contains('calculated'));
+      expect(namesProblem('Calendar', 'أم القــرى'), contains('calculated'));
+    });
+
+    test('the listed ones can be saved, under ids that stay', () {
+      final ids = <String>[];
+      for (final MapEntry(key: country, value: names)
+          in listedAuthorities.entries) {
+        for (final name in names) {
+          if (name.en case final en?) {
+            expect(namesProblem(en, name.ar), isNull, reason: en);
+            ids.add('$country/${authorityId(en)}');
+          }
+        }
+      }
+      // The backend adds names under these.
+      expect(ids, [
+        'DZ/ministry-of-religious-affairs-and-wakfs',
+        'EG/egypts-dar-al-ifta',
+        'IQ/sunni-endowment-diwan',
+        'IQ/office-of-al-sayyid-ali-al-husseini-al-s',
+        'JO/general-iftaa-department',
+        'KW/kuwait-sighting-authority',
+        'LB/dar-al-fatwa',
+        'LB/supreme-islamic-shiite-council',
+        'MA/ministry-of-endowments-and-islamic-affai',
+        'OM/ministry-of-endowments-and-religious-aff',
+        'PS/palestinian-dar-al-iftaa',
+        'QA/crescent-sighting-committee',
+        'SA/supreme-court',
+        'SO/ministry-of-endowments-and-islamic-affai',
+        'SY/national-committee-on-observing-crescent',
+        'TN/mufti-of-the-republic',
+        'AE/uae-council-for-fatwa',
+      ]);
+      expect(
+        [
+          for (final MapEntry(:key, :value) in listedAuthorities.entries)
+            if (value.any((name) => name.en == null)) key,
+        ],
+        ['BH', 'MR', 'SD'],
+      );
+    });
+
+    test('the next one is offered only when it is certain', () {
+      HijriAuthority there(String id, String nameEn) => HijriAuthority(
+        country: 'IQ',
+        id: id,
+        nameAr: 'جهة للمثال',
+        nameEn: nameEn,
+        months: const {},
+      );
+      final [sunni, sistani] = listedAuthorities['IQ']!;
+      expect(nextListed('IQ', []), sunni);
+      expect(
+        nextListed('IQ', [there('sunni-endowment-diwan', 'Renamed')]),
+        sistani,
+      );
+      // One under another name may be either of the two.
+      expect(nextListed('IQ', [there('sunni', 'Sunni')]), isNull);
+      expect(nextListed('JO', [there('ifta', 'Council of Ifta')]), isNull);
+      expect(nextListed('YE', []), isNull);
     });
 
     test('every country listed has a name to show', () {
@@ -643,7 +710,6 @@ void main() {
     testWidgets('one is added after two questions', (tester) async {
       final server = await open(tester);
       await press(tester, 'hijri-add-JO');
-      expect(asked(tester), contains('Council of Ifta'));
       await typeNames(tester, ' Council of Ifta ', 'مجلس الإفتاء');
       expect(asked(tester), contains('ID: council-of-ifta'));
       expect(changes(server), isEmpty);
@@ -709,10 +775,180 @@ void main() {
       expect(find.textContaining('It may have saved'), findsOneWidget);
 
       await press(tester, 'hijri-add-JO');
+      expect(field(tester, 'authority-en'), 'Council of Ifta');
+    });
+
+    testWidgets('the window comes filled from the list', (tester) async {
+      final server = await open(tester);
+      await press(tester, 'hijri-add-JO');
+      expect(field(tester, 'authority-en'), "General Iftaa' Department");
+      expect(field(tester, 'authority-ar'), 'دائرة الإفتاء العام');
+
+      await press(tester, 'authority-continue');
+      await yes(tester);
+
+      final saved = server.hijri['JO/general-iftaa-department']!;
+      expect(saved.nameEn, "General Iftaa' Department");
+      expect(saved.nameAr, 'دائرة الإفتاء العام');
+    });
+
+    for (final (country, arabic) in [
+      ('BH', 'هيئة الرؤية الشرعية'),
+      ('SD', 'مجمع الفقه الإسلامي'),
+      ('MR', 'اللجنة الوطنية للأهلة'),
+    ]) {
+      testWidgets('$country is filled in Arabic only', (tester) async {
+        final server = await open(tester);
+        await press(tester, 'hijri-add-$country');
+
+        expect(field(tester, 'authority-en'), isEmpty);
+        expect(field(tester, 'authority-ar'), arabic);
+        expect(asked(tester), contains('still your open decision'));
+        await press(tester, 'authority-continue');
+        expect(asked(tester), contains('Fill in both names.'));
+        expect(changes(server), isEmpty);
+      });
+    }
+
+    testWidgets('Iraq\'s second one is offered, the first is "Added"', (
+      tester,
+    ) async {
+      final server = await open(tester);
+      await press(tester, 'hijri-add-IQ');
+      expect(field(tester, 'authority-en'), 'Sunni Endowment Diwan');
+      await press(tester, 'authority-continue');
+      await yes(tester);
+
+      await press(tester, 'hijri-add-IQ');
       expect(
-        tester.widget<TextField>(byKey('authority-en')).controller!.text,
-        'Council of Ifta',
+        field(tester, 'authority-en'),
+        'Office of Al-Sayyid Ali Al-Husseini Al-Sistani',
       );
+      expect(
+        tester.widget<TextButton>(byKey('authority-fill-0')).onPressed,
+        isNull,
+      );
+      expect(find.text('Added'), findsOneWidget);
+      await press(tester, 'authority-continue');
+      await yes(tester);
+
+      expect(server.hijri, hasLength(2));
+    });
+
+    testWidgets('an old name is replaced with "Fill in"', (tester) async {
+      final server = await open(tester, server: withJordan());
+      await press(tester, 'hijri-rename-JO-ifta');
+      expect(field(tester, 'authority-en'), 'Council of Ifta');
+      await press(tester, 'authority-fill-0');
+      await press(tester, 'authority-continue');
+      await yes(tester);
+
+      expect(server.hijri.keys, ['JO/ifta']);
+      expect(server.hijri['JO/ifta']!.nameEn, "General Iftaa' Department");
+    });
+
+    testWidgets('the same name under another ID is refused', (tester) async {
+      final server = PretendServer()
+        ..announce('JO', 'ifta', nameAr: 'دائرة الإفتاء العام');
+      await open(tester, server: server);
+      await choose(tester, 'hijri-country', 'Jordan');
+      await press(tester, 'hijri-add-authority');
+      await typeNames(tester, 'Iftaa', 'دائرة الإفتاء العام');
+
+      expect(asked(tester), contains('already has an authority with this name'));
+      expect(changes(server), isEmpty);
+    });
+  });
+
+  group('removing an authority', () {
+    PretendServer iraq(int count) {
+      final server = PretendServer();
+      for (var i = 1; i <= count; i++) {
+        server.announce('IQ', 'a$i', nameEn: 'Authority $i');
+      }
+      return server;
+    }
+
+    testWidgets('that leaves one says everyone gets its dates', (tester) async {
+      await open(tester, server: iraq(2));
+      await press(tester, 'hijri-remove-authority-IQ-a1');
+
+      expect(
+        asked(tester),
+        contains(
+          'Iraq then has only Authority 2, so everyone in Iraq gets its dates '
+          'without being asked.',
+        ),
+      );
+    });
+
+    for (final count in [1, 3]) {
+      testWidgets('that leaves ${count - 1} does not say so', (tester) async {
+        await open(tester, server: iraq(count));
+        await press(tester, 'hijri-remove-authority-IQ-a1');
+
+        expect(asked(tester), contains('Remove Authority 1 from Iraq?'));
+        expect(asked(tester), isNot(contains('without being asked')));
+      });
+    }
+  });
+
+  group('the day box is emptied', () {
+    PretendServer lebanon() => withJordan()
+      ..announce('LB', 'dar', nameEn: 'Dar al-Fatwa')
+      ..announce('LB', 'shia', nameEn: 'Shia Council');
+
+    testWidgets('when the country changes', (tester) async {
+      await open(tester, server: lebanon());
+      await press(tester, 'hijri-enter-JO-ifta');
+      await typeDay(tester, '2027-01-09');
+      await choose(tester, 'hijri-country', 'Jordan');
+      expect(typedDay(tester), '2027-01-09');
+
+      await choose(tester, 'hijri-country', 'Kuwait');
+      expect(typedDay(tester), isEmpty);
+    });
+
+    testWidgets('when the authority changes', (tester) async {
+      await open(tester, server: lebanon());
+      await press(tester, 'hijri-enter-LB-dar');
+      await typeDay(tester, '2027-01-09');
+      await choose(tester, 'hijri-authority', 'Shia Council');
+
+      expect(typedDay(tester), isEmpty);
+    });
+
+    testWidgets('when another authority is added', (tester) async {
+      await open(tester, server: withJordan());
+      await press(tester, 'hijri-enter-JO-ifta');
+      await typeDay(tester, '2027-01-09');
+      await press(tester, 'hijri-add-authority');
+      await typeNames(tester, 'Another', 'جهة أخرى');
+      await yes(tester);
+
+      expect(typedDay(tester), isEmpty);
+    });
+
+    testWidgets('when Reload takes the authority away', (tester) async {
+      final server = await open(tester, server: lebanon());
+      await press(tester, 'hijri-enter-LB-dar');
+      await typeDay(tester, '2027-01-09');
+      server.hijri.remove('LB/dar');
+      await press(tester, 'hijri-reload');
+
+      expect(typedDay(tester), isEmpty);
+    });
+
+    testWidgets('after removing a month', (tester) async {
+      await open(tester, server: withJordan());
+      await press(tester, 'hijri-correct-JO-ifta-1448-07');
+      await press(tester, 'hijri-remove-JO-ifta-1448-07');
+      await cancel(tester);
+      expect(typedDay(tester), '2026-12-11');
+
+      await press(tester, 'hijri-remove-JO-ifta-1448-07');
+      await yes(tester);
+      expect(typedDay(tester), isEmpty);
     });
   });
 }

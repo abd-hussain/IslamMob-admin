@@ -95,6 +95,21 @@ class _HijriBodyState extends State<_HijriBody> {
         (found.length == 1 ? found.single : null);
   }
 
+  /// Makes a change, and empties the day box if the country or authority it
+  /// was typed for is no longer the one in the form.
+  void _update(VoidCallback change) {
+    final country = _country;
+    final authority = _chosen?.id;
+    setState(() {
+      change();
+      // A first choice is no change: the day was typed for nobody else.
+      if ((country != null && _country != country) ||
+          (authority != null && _chosen?.id != authority)) {
+        _day.clear();
+      }
+    });
+  }
+
   void _say(String message, {bool failed = true}) {
     if (!mounted) return;
     setState(() {
@@ -140,7 +155,7 @@ class _HijriBodyState extends State<_HijriBody> {
     });
     try {
       final all = await _read(widget.api);
-      if (mounted) setState(() => _all = all);
+      if (mounted) _update(() => _all = all);
     } on ApiError catch (error) {
       _say(error.message);
     } on FormatException {
@@ -228,20 +243,32 @@ class _HijriBodyState extends State<_HijriBody> {
           return now != null && !now.months.containsKey(month.code);
         },
         done: 'Removed ${month.name} of ${authority.nameEn}.',
+        // Saving the day left in the box would put the month back.
+        onDone: _day.clear,
       );
 
-  Future<void> _removeAuthority(HijriAuthority authority) => _change(
-    country: authority.country,
-    lines: [
-      'Remove ${authority.nameEn} from ${countryName(authority.country)}?',
-      'Anybody who chose it loses that choice.',
-    ],
-    yes: 'Remove authority',
-    method: 'DELETE',
-    path: '$_path/${authority.country}/${authority.id}',
-    isDone: (all) => _find(all, authority.country, authority.id) == null,
-    done: 'Removed ${authority.nameEn}.',
-  );
+  Future<void> _removeAuthority(HijriAuthority authority) {
+    final name = countryName(authority.country);
+    final left = [
+      for (final one in _of(authority.country))
+        if (one.id != authority.id) one,
+    ];
+    return _change(
+      country: authority.country,
+      lines: [
+        'Remove ${authority.nameEn} from $name?',
+        'Anybody who chose it loses that choice.',
+        if (left.length == 1)
+          '$name then has only ${left.single.nameEn}, so everyone in $name '
+              'gets its dates without being asked.',
+      ],
+      yes: 'Remove authority',
+      method: 'DELETE',
+      path: '$_path/${authority.country}/${authority.id}',
+      isDone: (all) => _find(all, authority.country, authority.id) == null,
+      done: 'Removed ${authority.nameEn}.',
+    );
+  }
 
   /// Adds an authority to [country], or changes the names of [old].
   Future<void> _editAuthority(String country, [HijriAuthority? old]) async {
@@ -254,7 +281,7 @@ class _HijriBodyState extends State<_HijriBody> {
         country: country,
         old: old,
         draft: _drafts[key],
-        taken: {for (final one in _of(country)) one.id},
+        there: _of(country),
       ),
     );
     if (names == null || !mounted) return;
@@ -346,7 +373,7 @@ class _HijriBodyState extends State<_HijriBody> {
     });
 
     void succeed(List<HijriAuthority> now) {
-      setState(() {
+      _update(() {
         _all = now;
         onDone?.call();
       });
@@ -375,7 +402,7 @@ class _HijriBodyState extends State<_HijriBody> {
       // Leaving the page is not a yes: nothing is sent out of sight.
       if (!mounted) return;
       if (_stamp(before, country) != shown) {
-        setState(() => _all = before);
+        _update(() => _all = before);
         return _say(
           '${countryName(country)} changed meanwhile, so nothing was saved. '
           'Check what is saved, then try again.',
@@ -414,7 +441,7 @@ class _HijriBodyState extends State<_HijriBody> {
           );
         }
         if (isDone(after)) return succeed(after);
-        setState(() => _all = after!);
+        _update(() => _all = after!);
         return _say(
           'The server does not show this change. Check what is saved before '
           'you try again.',
@@ -424,7 +451,7 @@ class _HijriBodyState extends State<_HijriBody> {
       // No answer, a server fault or an unreadable success.
       final mayHaveSaved = status == null || status < 300 || status >= 500;
       if (mayHaveSaved && isDone(after)) return succeed(after);
-      setState(() => _all = after!);
+      _update(() => _all = after!);
       _say(_plain(failure.message));
     } finally {
       if (mounted) setState(() => _busy = false);
@@ -566,7 +593,7 @@ class _HijriBodyState extends State<_HijriBody> {
                   },
                   onChanged: _busy
                       ? null
-                      : (value) => setState(() {
+                      : (value) => _update(() {
                           _country = value;
                           _authority = null;
                           _message = null;
@@ -580,7 +607,7 @@ class _HijriBodyState extends State<_HijriBody> {
                   items: {for (final one in _of(country)) one.id: one.nameEn},
                   onChanged: _busy || _of(country).isEmpty
                       ? null
-                      : (value) => setState(() {
+                      : (value) => _update(() {
                           _authority = value;
                           _message = null;
                         }),
@@ -889,7 +916,7 @@ class _NamesDialog extends StatefulWidget {
     required this.country,
     required this.old,
     required this.draft,
-    required this.taken,
+    required this.there,
   });
 
   final String where;
@@ -897,19 +924,27 @@ class _NamesDialog extends StatefulWidget {
   final HijriAuthority? old;
   final ({String en, String ar})? draft;
 
-  /// The ids this country has already.
-  final Set<String> taken;
+  /// The authorities this country has already.
+  final List<HijriAuthority> there;
 
   @override
   State<_NamesDialog> createState() => _NamesDialogState();
 }
 
 class _NamesDialogState extends State<_NamesDialog> {
+  /// Every authority there but the one being renamed.
+  late final _others = [
+    for (final one in widget.there)
+      if (one.id != widget.old?.id) one,
+  ];
+  late final _suggested = widget.old == null
+      ? nextListed(widget.country, widget.there)
+      : null;
   late final _en = TextEditingController(
-    text: widget.draft?.en ?? widget.old?.nameEn,
+    text: widget.draft?.en ?? widget.old?.nameEn ?? _suggested?.en,
   );
   late final _ar = TextEditingController(
-    text: widget.draft?.ar ?? widget.old?.nameAr,
+    text: widget.draft?.ar ?? widget.old?.nameAr ?? _suggested?.ar,
   );
   String? _problem;
 
@@ -920,6 +955,13 @@ class _NamesDialogState extends State<_NamesDialog> {
     super.dispose();
   }
 
+  /// Where no English name is confirmed, what is typed there stays.
+  void _fill(ListedName name) => setState(() {
+    if (name.en case final en?) _en.text = en;
+    _ar.text = name.ar;
+    _problem = null;
+  });
+
   void _continue() {
     final en = _en.text.trim();
     final ar = _ar.text.trim();
@@ -928,15 +970,48 @@ class _NamesDialogState extends State<_NamesDialog> {
       final id = authorityId(en);
       if (id == null) {
         problem = 'The English name needs at least two letters or digits.';
-      } else if (widget.taken.contains(id)) {
+      } else if (widget.there.any((one) => one.id == id)) {
         // Saving it would rename the one that is there.
         problem =
             'This country already has an authority with the ID $id. Use '
             '"Change names" to correct it.';
       }
     }
+    // The same one twice would make the app ask people to choose between them.
+    if (problem == null &&
+        _others.any((one) => one.nameEn == en || one.nameAr == ar)) {
+      problem = 'This country already has an authority with this name.';
+    }
     if (problem != null) return setState(() => _problem = problem);
     Navigator.of(context).pop((en: en, ar: ar));
+  }
+
+  /// One name of the Reviewer's list, with a button that types it in.
+  Widget _listed(int index, ListedName name) {
+    final added = isAdded(name, _others);
+    return Row(
+      spacing: 8,
+      children: [
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text(name.en ?? 'No official English name confirmed'),
+              Text(
+                name.ar,
+                textDirection: TextDirection.rtl,
+                textAlign: TextAlign.left,
+              ),
+            ],
+          ),
+        ),
+        TextButton(
+          key: Key('authority-fill-$index'),
+          onPressed: added ? null : () => _fill(name),
+          child: Text(added ? 'Added' : 'Fill in'),
+        ),
+      ],
+    );
   }
 
   @override
@@ -952,8 +1027,16 @@ class _NamesDialogState extends State<_NamesDialog> {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             spacing: 12,
             children: [
-              if (listed != null)
-                Text("The Reviewer's list names: ${listed.join('; ')}."),
+              if (listed != null) ...[
+                const Text("The Reviewer's list names:"),
+                for (final (index, name) in listed.indexed)
+                  _listed(index, name),
+                if (listed.any((name) => name.en == null))
+                  const Text(
+                    'The English name is still your open decision. The ID is '
+                    'made from it and never changes.',
+                  ),
+              ],
               if (authorityWarning(widget.country) case final warning?)
                 Text(warning),
               TextField(

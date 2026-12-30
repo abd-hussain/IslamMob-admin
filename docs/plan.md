@@ -82,6 +82,7 @@ Phones remove the copy when they learn of the withdrawal. Version 2.1.0 keeps do
 - **Coming month:** the next one by the arithmetic calendar, or one begun in the last three days. Missing countries are named, for it and for the month before.
 - Iraq and Lebanon need both authorities: with one, the app shows its date to everyone there.
 - A new authority's ID is made from its English name and never changes.
+- The add window is filled with the Reviewer's names (30 December 2026). Bahrain, Sudan and Mauritania get Arabic only until you decide their English names.
 - Every save and removal asks first ("Has this authority announced it?"), then reads again; if the country changed meanwhile, nothing is sent. The answer is checked by reading once more.
 
 ## Firebase by hand (for 2.1.0)

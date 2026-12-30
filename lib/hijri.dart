@@ -36,28 +36,90 @@ const leftOutCountries = {
   'YE': 'Yemen',
 };
 
-/// Whose announcement the Reviewer's list names. Two means that the app asks
-/// each person to choose.
-const listedAuthorities = {
-  'DZ': ['Ministry of Religious Affairs and Awqaf'],
-  'BH': ["Hay'at al-Ru'ya al-Shar'iyya (Sharia sighting board)"],
-  'EG': ['Dar al-Ifta'],
-  'IQ': ['Sunni Endowment', "Al-Sistani's office, Najaf"],
-  'JO': ['Council of Ifta'],
-  'KW': ["Hay'at al-Ru'ya al-Shar'iyya (Sharia sighting board)"],
-  'LB': ['Dar al-Fatwa', 'Supreme Islamic Shia Council'],
-  'MR': ['National Moon Sighting Committee'],
-  'MA': ['Ministry of Awqaf and Islamic Affairs'],
-  'OM': ['Ministry of Endowments and Religious Affairs'],
-  'PS': ['Grand Mufti of Jerusalem'],
-  'QA': ["Awqaf ministry's sighting committee"],
-  'SA': ['Supreme Court'],
-  'SO': ['Ministry of Endowments and Religious Affairs'],
-  'SD': ['Islamic Fiqh Academy'],
-  'SY': ['National Committee for Moon Sighting'],
-  'TN': ['Mufti of the Republic'],
-  'AE': ["Council for Fatwa's committee (the Presidential Court announces)"],
+/// An authority's official names. [en] is null where no official English name
+/// is confirmed: the founder has not decided it yet.
+typedef ListedName = ({String ar, String? en});
+
+/// Whose announcement counts, with the names from the Islamic Reviewer's table
+/// of 30 December 2026. Two means that the app asks each person to choose. The
+/// backend makes the same ids from these English names, with [authorityId].
+const listedAuthorities = <String, List<ListedName>>{
+  'DZ': [
+    (
+      ar: 'وزارة الشؤون الدينية والأوقاف',
+      en: 'Ministry of Religious Affairs and Wakfs',
+    ),
+  ],
+  'BH': [(ar: 'هيئة الرؤية الشرعية', en: null)],
+  'EG': [(ar: 'دار الإفتاء المصرية', en: "Egypt's Dar Al-Ifta")],
+  'IQ': [
+    (ar: 'ديوان الوقف السني', en: 'Sunni Endowment Diwan'),
+    (
+      ar: 'مكتب السيد علي الحسيني السيستاني',
+      en: 'Office of Al-Sayyid Ali Al-Husseini Al-Sistani',
+    ),
+  ],
+  'JO': [(ar: 'دائرة الإفتاء العام', en: "General Iftaa' Department")],
+  'KW': [(ar: 'هيئة الرؤية الشرعية', en: 'Kuwait Sighting Authority')],
+  'LB': [
+    (ar: 'دار الفتوى في الجمهورية اللبنانية', en: 'Dar al-Fatwa'),
+    (ar: 'المجلس الإسلامي الشيعي الأعلى', en: 'Supreme Islamic Shiite Council'),
+  ],
+  'MR': [(ar: 'اللجنة الوطنية للأهلة', en: null)],
+  'MA': [
+    (
+      ar: 'وزارة الأوقاف والشؤون الإسلامية',
+      en: 'Ministry of Endowments and Islamic Affairs',
+    ),
+  ],
+  'OM': [
+    (
+      ar: 'وزارة الأوقاف والشؤون الدينية',
+      en: 'Ministry of Endowments and Religious Affairs',
+    ),
+  ],
+  'PS': [(ar: 'دار الإفتاء الفلسطينية', en: 'Palestinian Dar al-Iftaa')],
+  'QA': [(ar: 'لجنة تحري رؤية الهلال', en: 'Crescent Sighting Committee')],
+  'SA': [(ar: 'المحكمة العليا', en: 'Supreme Court')],
+  'SO': [
+    (
+      ar: 'وزارة الأوقاف والشؤون الإسلامية',
+      en: 'Ministry of Endowments and Islamic Affairs',
+    ),
+  ],
+  'SD': [(ar: 'مجمع الفقه الإسلامي', en: null)],
+  'SY': [
+    (
+      ar: 'اللجنة الوطنية لرصد الأهلة',
+      en: 'National Committee on Observing Crescents',
+    ),
+  ],
+  'TN': [(ar: 'مفتي الجمهورية', en: 'Mufti of the Republic')],
+  'AE': [(ar: 'مجلس الإمارات للإفتاء الشرعي', en: 'UAE Council for Fatwa')],
 };
+
+/// Whether [listed] is one of [there] already, by its names or its id.
+bool isAdded(ListedName listed, List<HijriAuthority> there) {
+  final en = listed.en;
+  return there.any(
+    (one) =>
+        one.nameAr == listed.ar ||
+        (en != null && (one.nameEn == en || one.id == authorityId(en))),
+  );
+}
+
+/// The listed authority a new one most likely is, or null when that is not
+/// certain: one that is there under other names may be any of them.
+ListedName? nextListed(String country, List<HijriAuthority> there) {
+  final listed = listedAuthorities[country] ?? const <ListedName>[];
+  final missing = [
+    for (final one in listed)
+      if (!isAdded(one, there)) one,
+  ];
+  return missing.length == listed.length - there.length
+      ? missing.firstOrNull
+      : null;
+}
 
 String countryName(String code) =>
     hijriCountries[code] ?? leftOutCountries[code] ?? code;
@@ -66,6 +128,7 @@ String countryName(String code) =>
 String? authorityWarning(String country) => switch (country) {
   'SA' => 'Never add Umm al-Qura: it is the calculated calendar.',
   'IQ' => "Do not add the Kurdistan Region's ministry: it is not confirmed.",
+  'AE' => 'The Presidential Court gives out the announcement.',
   _ => null,
 };
 
@@ -264,6 +327,9 @@ String? authorityId(String nameEn) {
 
 final _arabic = RegExp(r'[\u0621-\u064A\u0671-\u06D3]');
 
+/// Vowel marks and the line that stretches a word: the same name without them.
+final _arabicMarks = RegExp(r'[\u0640\u064B-\u065F\u0670]');
+
 /// "Umm al-Qura" in either language.
 final _calculated = RegExp(
   r'umm\W*(al|ul)\W*qura|[\u0623\u0627]\u0645\s*\u0627\u0644\u0642\u0631[\u0649\u064A]',
@@ -278,7 +344,8 @@ String? namesProblem(String nameEn, String nameAr) {
   }
   if (_arabic.hasMatch(nameEn)) return 'The English name has Arabic letters.';
   if (!_arabic.hasMatch(nameAr)) return 'The Arabic name has no Arabic letters.';
-  if (_calculated.hasMatch(nameEn) || _calculated.hasMatch(nameAr)) {
+  if (_calculated.hasMatch(nameEn) ||
+      _calculated.hasMatch(nameAr.replaceAll(_arabicMarks, ''))) {
     return 'Umm al-Qura is the calculated calendar, not an authority.';
   }
   return null;
