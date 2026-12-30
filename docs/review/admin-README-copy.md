@@ -35,6 +35,8 @@ You need two Terminal windows. To go into a folder, type `cd ` (with a space), d
 
    The password needs at least 12 characters. Nothing shows while you type it.
 
+   This usual run needs the `.env` file: without it the server does not let the panel in. You don't make the database by hand: `create-admin` makes `islammob_dev` if it is missing, when PostgreSQL is running and your account may create databases (not yet tried on this Mac).
+
 3. **Arabic letters.** Without them, Arabic shows as empty boxes. Open [Noto Sans Arabic](https://fonts.google.com/noto/specimen/Noto+Sans+Arabic), press **Get font**, then **Download all**, and open the downloaded zip. Copy `NotoSansArabic-Regular.ttf` (in its `static` folder) and `OFL.txt` (its licence) into `IslamMob-admin/assets/fonts/`.
 
 ### Every time
@@ -51,17 +53,25 @@ Before you add a real Quran copy by hand, copy what Firebase has to the server (
 
 ### If something is wrong
 
-| You see | Do this |
-|---|---|
-| "Cannot confirm the development server" | Start window 1, check the `ISLAMMOB_ADMIN_ORIGINS` line, press **Retry** |
-| "Wrong email or password" | To set a new one, run `./scripts.sh create-admin` again |
-| "Too many wrong sign-in tries" | Wait 15 minutes, or run `create-admin` again |
-| "Your sign-in ended" | Sign in again. It lasts 8 hours, and reloading the browser signs you out |
-| "This panel is not set up" | You started `prod`. Use `bash scripts.sh start` |
+**In a practice run, never run `./scripts.sh create-admin`:** it changes your development sign-in. Use the last column.
+
+| You see | Usual run | Practice run |
+|---|---|---|
+| "Cannot confirm the development server" | Start window 1, check the `ISLAMMOB_ADMIN_ORIGINS` line, press **Retry** | Ctrl+C in window 1, run `bash scripts.sh practice` there, then press **Retry** |
+| "Wrong email or password" | To set a new one, run `./scripts.sh create-admin` again | Ctrl+C in window 1, then `bash scripts.sh practice`: it makes a new practice sign-in |
+| "Too many wrong sign-in tries" | Wait 15 minutes, or run `create-admin` again | Wait 15 minutes, or do as in the row above |
+| "Your sign-in ended" | Sign in again. It lasts 8 hours, and reloading the browser signs you out | The same |
+| "This panel is not set up" | You started `prod`. Use `bash scripts.sh start` | The same |
 
 ## Practice run with made-up files
 
-This starts a separate, throwaway server for made-up files. It keeps everything in a folder called `IslamMob-trial` in your home folder, not in your development data. **The command has been tested with a pretend server, not yet with the real one.** To be safe, first run `./scripts.sh backup` inside `IslamMob-backend`.
+This starts a separate, throwaway server for made-up files. It keeps everything in a folder called `IslamMob-trial` in your home folder, not in your development data. It needs Python 3.11 or newer, and internet the first time.
+
+**Status, 30 December 2026: not proven.** A sign-in and a backup worked on a throwaway database with settings typed by hand (report of 29 December), but the server start was refused by the trial tool, and this command has only run with a pretend server.
+
+- **`.env` file:** not needed, so you can skip step 2 of "Only the first time". If `IslamMob-backend` has one, the practice command's own database, files folder and panel address win over it. Its other lines, such as the upload size limit, still apply.
+- **Database:** make nothing by hand. The command makes the `IslamMob-trial` folder, and the database file appears in it by itself.
+- **Backup:** if you have development data, first run `./scripts.sh backup` inside `IslamMob-backend`. It saves your **development** database and files, not the practice ones, into `IslamMob-data/backups_of_files_dev` in your home folder. Go on only when it says `Backup made and checked`.
 
 Stop your usual server if it runs. If `IslamMob-trial` is still there from last time, put it in the Bin.
 
@@ -71,7 +81,7 @@ Window 1, this time inside **`IslamMob-admin`**:
 bash scripts.sh practice
 ```
 
-It asks you to make a practice sign-in: use a made-up email and password, not your usual ones. **For the practice, start the server only with this command.** The commands in `IslamMob-backend` use your development data.
+It asks you to make a practice sign-in: use a made-up email and password, not your usual ones. **For the practice, start the server only with this command.** The commands in `IslamMob-backend` use your development data. If something is wrong, use the "Practice run" column of the table above.
 
 When window 1 says `Application startup complete`, start window 2 as usual, open the panel and try:
 
@@ -86,7 +96,7 @@ When window 1 says `Application startup complete`, start window 2 as usual, open
 5. **Server off:** press the arrow at the top left to see the list. Press Ctrl+C in window 1, then **Reload** in the panel. It should say there is no answer.
 6. **Sign-in ended:** in window 1 type `bash scripts.sh practice` again and make the practice sign-in again. Press **Retry** in the panel. It asks you to sign in again, then shows the page.
 
-**Afterwards:** stop both (Ctrl+C in window 1) and put the `IslamMob-trial` folder of your home folder in the Bin.
+**Afterwards:** press `q` in window 2 and Ctrl+C in window 1, then put the `IslamMob-trial` folder of your home folder in the Bin.
 
 ## For developers
 

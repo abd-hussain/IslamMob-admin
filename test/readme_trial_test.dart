@@ -38,6 +38,22 @@ void main() {
     expect(steps, isNot(contains('./scripts.sh create-admin')));
   });
 
+  test('no help for a practice run touches the development sign-in', () {
+    final help = readme
+        .split('### If something is wrong')[1]
+        .split('## Practice run')[0];
+    expect(help, contains('never run `./scripts.sh create-admin`'));
+    final rows = help.split('\n').where((line) => line.startsWith('| "'));
+    expect(rows, isNotEmpty);
+    for (final row in rows) {
+      // | what you see | usual run | practice run |
+      final cells = row.split('|');
+      expect(cells, hasLength(5), reason: row);
+      expect(cells[3], isNot(contains('create-admin')), reason: row);
+      expect(cells[3], isNot(contains('./scripts.sh')), reason: row);
+    }
+  });
+
   testWidgets('the steps work as written', (tester) async {
     final steps = readme
         .split('## Practice run')[1]

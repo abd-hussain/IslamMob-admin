@@ -14,7 +14,7 @@ The tests need the originals, so they run in a full copy of the project, not in 
 For the reviewer:
 
 - **Read only. Don't run these commands on real data.** The real server start has not been tried.
-- Practice commands: the README's section "Practice run with made-up files", lines 62 to 89.
+- Practice commands: the README's section "Practice run with made-up files", lines 66 to 100, and the table above it.
 - They rely on the setup and the "Every time" steps under "Open the panel".
 - The command is `practice` in `scripts.sh`; `practice-script.md` explains each step. Its tests are `test/practice_script_test.dart`.
 - It replaces the typed settings of `IslamMob-backend/docs/admin-practice.md`: the same four values, plus the server's address and port 8000.
