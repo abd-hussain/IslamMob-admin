@@ -152,8 +152,11 @@ class _PlatformCardState extends State<_PlatformCard> {
 
   /// Shows what the server holds now. A field the founder has not edited
   /// follows it, so an old value is not saved back over a newer one. Typed
-  /// text stays.
+  /// text stays. A reminder about other versions is out of date and goes.
   void _show(SavedVersions? now) {
+    if (now?.latest != _now?.latest || now?.minimum != _now?.minimum) {
+      _reminder = null;
+    }
     if (_latest.text == (_now?.latest ?? '')) _latest.text = now?.latest ?? '';
     if (_minimum.text == (_now?.minimum ?? '')) {
       _minimum.text = now?.minimum ?? '';
@@ -207,7 +210,6 @@ class _PlatformCardState extends State<_PlatformCard> {
     setState(() {
       _busy = true;
       _message = null;
-      _reminder = null;
     });
     try {
       final confirmed = await showDialog<bool>(
@@ -372,6 +374,8 @@ class _PlatformCardState extends State<_PlatformCard> {
                     ? 'Not filled in yet'
                     : 'Saved now: latest ${now.latest}, '
                           'minimum ${now.minimum}\n'
+                          'This update corrects prayer times: '
+                          '${now.correctsPrayerTimes ? 'on' : 'off'}\n'
                           'Last saved: ${_when(now.updatedAt)}',
               ),
               const SizedBox(height: 16),
@@ -543,6 +547,11 @@ class _ConfirmationState extends State<_Confirmation> {
                   widget.shown?.correctsPrayerTimes == true ? 'on' : 'off',
                   widget.correctsPrayerTimes ? 'on' : 'off',
                 ),
+              ),
+              Text(
+                'People who must update will '
+                '${widget.correctsPrayerTimes ? 'not' : 'still'} see prayer '
+                'times in that message.',
               ),
               const SizedBox(height: 12),
               Text(

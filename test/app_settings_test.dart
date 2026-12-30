@@ -263,6 +263,75 @@ void main() {
       expect(textOf(tester, 'ios-latest'), '3.0.0');
     });
 
+    testWidgets('"Saved now" says on or off, as saved and not as switched', (
+      tester,
+    ) async {
+      final server = filled()
+        ..fill('ios', '2.1.0', '2.1.0', correctsPrayerTimes: true);
+      await open(tester, server: server);
+      const on = 'This update corrects prayer times: on';
+      const off = 'This update corrects prayer times: off';
+      expect(find.textContaining(on), findsOneWidget);
+      expect(find.textContaining(off), findsOneWidget);
+
+      await press(tester, 'android-corrects-prayer-times');
+      expect(find.textContaining(on), findsOneWidget);
+      expect(find.textContaining(off), findsOneWidget);
+
+      await press(tester, 'android-save');
+      await confirm(tester);
+      expect(find.textContaining(on), findsNWidgets(2));
+      expect(find.textContaining(off), findsNothing);
+    });
+
+    testWidgets('the confirmation says what people will see', (tester) async {
+      await open(tester, server: filled());
+      const hidden =
+          'People who must update will not see prayer times in that message.';
+      const shown =
+          'People who must update will still see prayer times in that message.';
+
+      await press(tester, 'ios-corrects-prayer-times');
+      await press(tester, 'ios-save');
+      expect(inDialog(hidden), findsOneWidget);
+      expect(inDialog(shown), findsNothing);
+      await confirm(tester);
+
+      await press(tester, 'ios-corrects-prayer-times');
+      await press(tester, 'ios-save');
+      expect(inDialog(shown), findsOneWidget);
+      expect(inDialog(hidden), findsNothing);
+    });
+
+    for (final (name, stored, words) in [
+      ('nothing was stored', false, 'It may have saved'),
+      ('only the versions were stored', true, 'changed meanwhile'),
+    ]) {
+      testWidgets('a 200 answer without the value, $name: not "Saved."', (
+        tester,
+      ) async {
+        final server = await open(tester, server: filled());
+        await type(tester, latest: '3.0.0');
+        await press(tester, 'ios-corrects-prayer-times');
+        await press(tester, 'ios-save');
+        server.answers[saveIos] = () {
+          if (stored) server.fill('ios', '3.0.0', '2.1.0');
+          return reply(200, {
+            'platform': 'ios',
+            'latest_version': '3.0.0',
+            'min_supported_version': '2.1.0',
+            'updated_at': '2026-12-29T13:00:00Z',
+          });
+        };
+        await confirm(tester);
+
+        expect(find.text('Saved.'), findsNothing);
+        expect(find.textContaining('Saved:'), findsNothing);
+        expect(find.textContaining(words), findsOneWidget);
+        expect(switchedOn(tester, 'ios'), isTrue);
+      });
+    }
+
     testWidgets('matching versions alone cannot confirm a lost save', (
       tester,
     ) async {
@@ -828,6 +897,92 @@ void main() {
       await tester.pump();
       expect(reminder, findsOneWidget);
     });
+
+    /// Production, after iOS was saved with latest 3.0.0.
+    Future<PretendServer> reminded(WidgetTester tester) async {
+      final server = await open(
+        tester,
+        settings: production,
+        server: filled(environment: 'production'),
+      );
+      await type(tester, latest: '3.0.0');
+      await press(tester, 'ios-save');
+      await confirm(tester);
+      expect(reminder, findsOneWidget);
+      return server;
+    }
+
+    Finder reminding(String latest) =>
+        find.textContaining('set latestVersion to $latest ');
+
+    testWidgets('a switch-only save keeps the reminder', (tester) async {
+      final server = await reminded(tester);
+      await press(tester, 'ios-corrects-prayer-times');
+      await press(tester, 'ios-save');
+      expect(reminding('3.0.0'), findsOneWidget);
+      await confirm(tester);
+
+      expect(server.saved, hasLength(2));
+      expect(find.text('Saved.'), findsOneWidget);
+      expect(reminding('3.0.0'), findsOneWidget);
+    });
+
+    for (final (name, answer) in <(String, ApiResponse Function())>[
+      ('refused', () => reply(409, {'detail': 'Refused'})),
+      ('lost', () => throw StateError('gone')),
+    ]) {
+      testWidgets('a $name switch-only save keeps the reminder', (
+        tester,
+      ) async {
+        final server = await reminded(tester);
+        server.answers[saveIos] = answer;
+        await press(tester, 'ios-corrects-prayer-times');
+        await press(tester, 'ios-save');
+        await confirm(tester);
+
+        expect(reminding('3.0.0'), findsOneWidget);
+      });
+    }
+
+    testWidgets('a cancelled save and a Reload keep the reminder', (
+      tester,
+    ) async {
+      final server = await reminded(tester);
+      await type(tester, latest: '3.0.1');
+      await press(tester, 'ios-save');
+      await tester.tap(find.text('Cancel'));
+      await tester.pumpAndSettle();
+      expect(reminding('3.0.0'), findsOneWidget);
+
+      server.fill('ios', '3.0.0', '2.1.0', correctsPrayerTimes: true);
+      await press(tester, 'ios-reload');
+      expect(reminding('3.0.0'), findsOneWidget);
+    });
+
+    testWidgets('a new version save replaces the reminder', (tester) async {
+      await reminded(tester);
+      await type(tester, latest: '3.0.1');
+      await press(tester, 'ios-save');
+      await confirm(tester);
+
+      expect(reminding('3.0.0'), findsNothing);
+      expect(reminding('3.0.1'), findsOneWidget);
+    });
+
+    for (final (name, latest, minimum) in [
+      ('latest', '3.0.1', '2.1.0'),
+      ('minimum', '3.0.0', '3.0.0'),
+    ]) {
+      testWidgets('a $name changed elsewhere removes the old reminder', (
+        tester,
+      ) async {
+        final server = await reminded(tester);
+        server.fill('ios', latest, minimum);
+        await press(tester, 'ios-reload');
+
+        expect(reminder, findsNothing);
+      });
+    }
 
     testWidgets('reminds also when the answer was lost', (tester) async {
       final server = filled(environment: 'production');
