@@ -841,6 +841,13 @@ void main() {
     testWidgets('chooses no result for the founder', (tester) async {
       final server = serverWith([copyJson('one')]);
       await openReview(tester, server);
+      expect(
+        find.text(
+          'Record the Islamic Reviewer\'s check of the whole copy: ID, texts, '
+          'language, print, riwayah, preview, PDF and start pages.',
+        ),
+        findsOneWidget,
+      );
       server.requests.clear();
 
       await record(tester);
