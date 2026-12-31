@@ -521,7 +521,7 @@ void main() {
       expect(find.text('IslamMob Admin · Other'), findsOneWidget);
     });
 
-    testWidgets('the real panel has its two pages', (tester) async {
+    testWidgets('the real panel has its three pages', (tester) async {
       tester.view
         ..physicalSize = const Size(1280, 800)
         ..devicePixelRatio = 1;
@@ -541,6 +541,9 @@ void main() {
         find.textContaining('No Quran copies on this server yet.'),
         findsOneWidget,
       );
+      await tester.tap(find.text('Hijri dates'));
+      await tester.pumpAndSettle();
+      expect(find.text('Saved on the server'), findsOneWidget);
     });
   });
 

@@ -56,11 +56,15 @@ void main() {
     expect(hasGlyph(roboto, 0x0628), isFalse, reason: 'Roboto has no Arabic');
   });
 
+  const weights = ['Regular', 'Bold'];
+
   test('both Arabic fonts and their licence ship with the panel', () async {
-    for (final weight in ['Regular', 'Bold']) {
+    const sample = 'مُصْحَف المدينة رواية حفص عن عاصم ١٢٣ ﷺ ﴿ ﴾ '
+        '\u064B\u064C\u064D\u064E\u064F\u0650\u0651\u0652\u0670';
+    for (final weight in weights) {
       final path = 'assets/fonts/NotoSansArabic-$weight.ttf';
       final bytes = Uint8List.sublistView(await rootBundle.load(path));
-      for (final code in 'مُصْحَف المدينة رواية حفص عن عاصم ١٢٣'.runes.toSet()) {
+      for (final code in sample.runes.toSet()) {
         expect(
           hasGlyph(bytes, code),
           isTrue,
@@ -102,19 +106,46 @@ void main() {
     expect(width(FontWeight.bold), isNot(width(FontWeight.normal)));
   });
 
-  test('every sign the panel writes is in its letters', () {
-    // Flutter itself writes this one, for each letter of a password.
-    expect(hasGlyph(roboto, 0x2022), isTrue);
-    final missing = <String>{};
+  bool isArabic(int code) => code >= 0x0600 && code <= 0x06FF;
+
+  /// The signs beyond plain English in every file of `lib/`, with their file.
+  Iterable<(int, String)> written() sync* {
     for (final file in Directory('lib').listSync(recursive: true)) {
       if (file is! File || !file.path.endsWith('.dart')) continue;
       for (final code in file.readAsStringSync().runes) {
-        if (code > 0x7F && !hasGlyph(roboto, code)) {
-          final hex = code.toRadixString(16).toUpperCase().padLeft(4, '0');
-          missing.add('${String.fromCharCode(code)} U+$hex in ${file.path}');
-        }
+        if (code > 0x7F) yield (code, file.path);
       }
     }
+  }
+
+  String named((int, String) sign) {
+    final hex = sign.$1.toRadixString(16).toUpperCase().padLeft(4, '0');
+    return '${String.fromCharCode(sign.$1)} U+$hex in ${sign.$2}';
+  }
+
+  test('every sign the panel writes is in its letters', () {
+    // Flutter itself writes this one, for each letter of a password.
+    expect(hasGlyph(roboto, 0x2022), isTrue);
+    final missing = {
+      for (final sign in written())
+        // The authorities' Arabic names are drawn by the Arabic letters,
+        // checked below. Arabic anywhere else still fails here.
+        if (!(isArabic(sign.$1) && sign.$2.endsWith('hijri.dart')) &&
+            !hasGlyph(roboto, sign.$1))
+          named(sign),
+    };
     expect(missing, isEmpty);
+  });
+
+  test('both Arabic weights cover every Arabic sign in the panel', () {
+    for (final weight in weights) {
+      final path = 'assets/fonts/NotoSansArabic-$weight.ttf';
+      final font = File(path).readAsBytesSync();
+      final missing = {
+        for (final sign in written())
+          if (isArabic(sign.$1) && !hasGlyph(font, sign.$1)) named(sign),
+      };
+      expect(missing, isEmpty, reason: path);
+    }
   });
 }

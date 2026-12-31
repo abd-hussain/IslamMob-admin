@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 
+import 'package:islam_mob_admin/hijri.dart';
 import 'package:islam_mob_admin/quran_copy.dart';
 import 'package:islam_mob_admin/settings.dart';
 import 'package:islam_mob_admin/transport.dart';
@@ -370,6 +371,135 @@ class PretendServer {
         request.body == null ? null : jsonDecode(request.body! as String),
   ];
 
+  /// The Hijri authorities by `CC/id`, as the server holds them.
+  final hijri =
+      <String, ({String nameEn, String nameAr, Map<String, String> months})>{};
+
+  /// The server's day, in UTC.
+  DateTime today = DateTime.utc(2026, 12, 30);
+
+  /// Puts an authority on the server past the panel.
+  void announce(
+    String country,
+    String id, {
+    String? nameEn,
+    String nameAr = 'جهة للمثال',
+    Map<String, String> months = const {},
+  }) {
+    hijri['$country/$id'] = (
+      nameEn: nameEn ?? id,
+      nameAr: nameAr,
+      months: {...months},
+    );
+  }
+
+  /// `GET /v1/hijri`, ordered as the server orders it.
+  ApiResponse _announced() {
+    final countries = <String, List<Object>>{};
+    for (final key in hijri.keys.toList()..sort()) {
+      final [country, id] = key.split('/');
+      final authority = hijri[key]!;
+      countries.putIfAbsent(country, () => []).add({
+        'id': id,
+        'name_ar': authority.nameAr,
+        'name_en': authority.nameEn,
+        'months': [
+          for (final month in authority.months.keys.toList()..sort())
+            {'month': month, 'starts_on': authority.months[month]},
+        ],
+      });
+    }
+    return reply(200, {
+      'countries': [
+        for (final MapEntry(:key, :value) in countries.entries)
+          {'country': key, 'authorities': value},
+      ],
+    });
+  }
+
+  /// The rules of the backend's `app/hijri.py`.
+  ApiResponse _hijri(List<String> path, ApiRequest request) {
+    final [country, id] = [path[3], path[4]];
+    final key = '$country/$id';
+    final old = hijri[key];
+    final sent = request.body == null
+        ? null
+        : jsonDecode(request.body! as String) as Map;
+    if (path.length == 5) {
+      if (request.method == 'PUT') {
+        if (sent!.length != 2) return reply(422, {'detail': []});
+        announce(
+          country,
+          id,
+          nameEn: sent['name_en'] as String,
+          nameAr: sent['name_ar'] as String,
+          months: old?.months ?? const {},
+        );
+        return reply(old == null ? 201 : 200, {
+          'country': country,
+          'id': id,
+          ...sent,
+        });
+      }
+      if (old == null) return reply(404, {'detail': 'No such authority'});
+      if (old.months.isNotEmpty) {
+        return reply(409, {
+          'detail': 'This authority has months: remove them first',
+        });
+      }
+      hijri.remove(key);
+      return reply(204);
+    }
+
+    final month = HijriMonth.parse(path[6]);
+    if (request.method == 'DELETE') {
+      return old?.months.remove(month.code) == null
+          ? reply(404, {'detail': 'Nothing is saved for this month'})
+          : reply(204);
+    }
+    ApiResponse refused(String why) => reply(422, {
+      'detail': [
+        {
+          'type': 'value_error',
+          'loc': ['body', 'starts_on'],
+          'msg': why,
+        },
+      ],
+    });
+    final day = parseDay(sent!['starts_on'] as String);
+    if (sent.length != 1 || day == null) return refused('A day');
+    if (day.isAfter(today.add(const Duration(days: 2)))) {
+      return refused('Not announced yet: at most 2 days after today (UTC)');
+    }
+    if (day.difference(month.calculatedStart).inDays.abs() > 3) {
+      return refused('${month.code} cannot start on this day');
+    }
+    if (old == null) return reply(404, {'detail': 'No such authority'});
+    for (final (beside, sign, word) in [
+      (month.plus(-1), 1, 'later'),
+      (month.plus(1), -1, 'earlier'),
+    ]) {
+      final other = old.months[beside.code];
+      if (other == null) continue;
+      final days = day.difference(parseDay(other)!).inDays * sign;
+      if (days != 29 && days != 30) {
+        return reply(409, {
+          'detail':
+              '${beside.code} starts on $other: ${month.code} starts 29 or 30 '
+              'days $word',
+        });
+      }
+    }
+    final created = !old.months.containsKey(month.code);
+    old.months[month.code] = sent['starts_on'] as String;
+    return reply(created ? 201 : 200, {
+      'country': country,
+      'authority': id,
+      'month': month.code,
+      'starts_on': sent['starts_on'],
+    });
+  }
+
   /// The server's own rules, as in the backend's `app/app_settings.py`.
   ApiResponse save(String platform, ApiRequest request) {
     final sent = jsonDecode(request.body! as String) as Map;
@@ -446,6 +576,8 @@ class PretendServer {
         'expires_at': '2026-12-29T20:00:00Z',
       });
     }
+    // Public: the server asks for no sign-in.
+    if (route == 'GET /v1/hijri') return _announced();
     if (_token == null || request.headers['Authorization'] != 'Bearer $_token') {
       return reply(401, {'detail': 'Sign in again'});
     }
@@ -465,6 +597,7 @@ class PretendServer {
         return _upload(request);
     }
     final path = request.url.pathSegments;
+    if (path.length >= 5 && path[2] == 'hijri') return _hijri(path, request);
     if (path.length >= 4 && path[2] == 'mushafs') {
       if (request.method == 'PUT' && path.length == 4) {
         return _put(path[3], request);

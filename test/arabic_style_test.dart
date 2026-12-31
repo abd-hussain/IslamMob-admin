@@ -7,6 +7,7 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:islam_mob_admin/fonts.dart';
 
+import 'hijri_test.dart' as hijri;
 import 'pretend_server.dart';
 import 'quran_edit_test.dart' hide main;
 
@@ -57,6 +58,20 @@ Map<String, Object?> arabicCopy(
 );
 
 void main() {
+  testWidgets('Hijri authority names in the list and edit dialog', (
+    tester,
+  ) async {
+    await hijri.open(tester, server: hijri.withJordan());
+    expect(checkedArabic(tester), contains('جهة للمثال'));
+
+    await hijri.press(tester, 'hijri-rename-JO-ifta');
+    expect(checkedArabic(tester), contains('دائرة الإفتاء العام'));
+    const typed = 'مجلس الإفتاء';
+    await tester.enterText(hijri.byKey('authority-ar'), typed);
+    await tester.pumpAndSettle();
+    expect(checkedArabic(tester), contains(typed));
+  });
+
   testWidgets('the list, a copy, its form and its review', (tester) async {
     await open(tester, serverWith([arabicCopy('one')]));
     expect(checkedArabic(tester), contains(name));

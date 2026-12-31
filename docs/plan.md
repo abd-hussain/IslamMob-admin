@@ -73,6 +73,18 @@ Before Hide or a `failed` review that would hide a copy, reload the list. Follow
 
 Phones remove the copy when they learn of the withdrawal. Version 2.1.0 keeps downloads. On a `withdrawn` row, repeat the request to update only the replacement choice. Before choosing "No replacement", name all earlier copies this also leaves without a correction.
 
+## Page 3: Hijri dates
+
+`GET /v1/hijri`; `PUT` and `DELETE …/admin/hijri/{country}/{authority}[/months/{month}]` (`api.md` section 5).
+
+- You type each announced first day. The panel never works out a date for users.
+- The server has no list, so the panel holds the Islamic Reviewer's: 18 countries. Comoros, Djibouti, Libya and Yemen take nothing (your decision, 30 December 2026). Umm al-Qura is refused as an authority.
+- **Coming month:** the next one by the arithmetic calendar, or one begun in the last three days. Missing countries are named, for it and for the month before.
+- Iraq and Lebanon need both authorities: with one, the app shows its date to everyone there.
+- A new authority's ID is made from its English name and never changes.
+- The add window is filled with the Reviewer's names (30 December 2026). Bahrain, Sudan and Mauritania get Arabic only until you decide their English names.
+- Every save and removal asks first ("Has this authority announced it?"), then reads again; if the country changed meanwhile, nothing is sent. The answer is checked by reading once more.
+
 ## Firebase by hand (for 2.1.0)
 
 **Firebase is live. Never copy development test values or copies.**
@@ -87,4 +99,4 @@ The panel reminds you after production changes.
 
 ## Build order
 
-Stop loading from Google; sign-in; settings; Quran copies; start command (port 8100). Fake-API tests. `ISLAMMOB_ADMIN_ORIGINS` needs `http://localhost:8100`.
+Stop loading from Google; sign-in; settings; Quran copies; start command (port 8100); Hijri dates. Fake-API tests. `ISLAMMOB_ADMIN_ORIGINS` needs `http://localhost:8100`.
