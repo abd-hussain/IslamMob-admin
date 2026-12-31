@@ -298,7 +298,7 @@ class _QuranReviewPageState extends State<QuranReviewPage> {
     return [
       const Text(
         'Record the Islamic Reviewer\'s check of the whole copy: ID, texts, '
-        'language, riwayah, preview, PDF and start pages.',
+        'language, print, riwayah, preview, PDF and start pages.',
       ),
       Wrap(
         spacing: 32,
