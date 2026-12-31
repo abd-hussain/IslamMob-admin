@@ -1,7 +1,7 @@
 import 'package:flutter/services.dart';
 
-/// Flutter draws its own letters and would fetch them from Google. These come
-/// with the panel instead: `./scripts.sh` puts the files in `assets/fonts/`.
+/// Noto Sans Arabic ships in assets/fonts/ alongside the SDK's Roboto files
+/// copied by scripts.sh. Every page uses this fallback for Arabic.
 const arabicFamily = 'PanelArabic';
 
 /// The family a file in `assets/fonts/` belongs to, or null for other files.

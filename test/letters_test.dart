@@ -4,9 +4,11 @@
 library;
 
 import 'dart:io';
-import 'dart:typed_data';
 
+import 'package:flutter/services.dart';
+import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:islam_mob_admin/fonts.dart';
 
 /// Whether the TrueType font [bytes] has a picture for [code] (`cmap` table,
 /// format 4, which covers every sign up to U+FFFF).
@@ -43,6 +45,7 @@ bool hasGlyph(Uint8List bytes, int code) {
 }
 
 void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
   final roboto = File(
     '${Platform.environment['FLUTTER_ROOT']}'
     '/bin/cache/artifacts/material_fonts/Roboto-Regular.ttf',
@@ -51,6 +54,56 @@ void main() {
   test('the check can tell a sign that is there from one that is not', () {
     expect(hasGlyph(roboto, 'A'.codeUnitAt(0)), isTrue);
     expect(hasGlyph(roboto, 0x0628), isFalse, reason: 'Roboto has no Arabic');
+  });
+
+  const weights = ['Regular', 'Bold'];
+
+  test('both Arabic fonts and their licence ship with the panel', () async {
+    const sample = 'مُصْحَف المدينة رواية حفص عن عاصم ١٢٣ ﷺ ﴿ ﴾ '
+        '\u064B\u064C\u064D\u064E\u064F\u0650\u0651\u0652\u0670';
+    for (final weight in weights) {
+      final path = 'assets/fonts/NotoSansArabic-$weight.ttf';
+      final bytes = Uint8List.sublistView(await rootBundle.load(path));
+      for (final code in sample.runes.toSet()) {
+        expect(
+          hasGlyph(bytes, code),
+          isTrue,
+          reason: '$path U+${code.toRadixString(16)}',
+        );
+      }
+    }
+    final licence = await rootBundle.loadString('assets/fonts/OFL.txt');
+    expect(licence, contains('SIL OPEN FONT LICENSE Version 1.1'));
+  });
+
+  testWidgets('loadPanelFonts registers distinct regular and bold Arabic', (
+    tester,
+  ) async {
+    await tester.runAsync(() => loadPanelFonts(rootBundle));
+    // The test font draws identical boxes. Noto shapes the same word
+    // differently in each weight, even without a system Arabic font.
+    await tester.pumpWidget(
+      Directionality(
+        textDirection: TextDirection.rtl,
+        child: Column(
+          children: [
+            for (final weight in [FontWeight.normal, FontWeight.bold])
+              Text(
+                'المدينة',
+                key: ValueKey(weight),
+                style: TextStyle(
+                  fontFamily: arabicFamily,
+                  fontSize: 32,
+                  fontWeight: weight,
+                ),
+              ),
+          ],
+        ),
+      ),
+    );
+    double width(FontWeight weight) =>
+        tester.getSize(find.byKey(ValueKey(weight))).width;
+    expect(width(FontWeight.bold), isNot(width(FontWeight.normal)));
   });
 
   bool isArabic(int code) => code >= 0x0600 && code <= 0x06FF;
@@ -84,27 +137,15 @@ void main() {
     expect(missing, isEmpty);
   });
 
-  final arabic = Directory('assets/fonts')
-      .listSync()
-      .whereType<File>()
-      .where((file) => file.uri.pathSegments.last.contains('Arabic'))
-      .where((file) => file.path.endsWith('.ttf'))
-      .toList();
-
-  test(
-    'the Arabic signs the panel writes are in its Arabic letters',
-    () {
-      final fonts = [for (final file in arabic) file.readAsBytesSync()];
+  test('both Arabic weights cover every Arabic sign in the panel', () {
+    for (final weight in weights) {
+      final path = 'assets/fonts/NotoSansArabic-$weight.ttf';
+      final font = File(path).readAsBytesSync();
       final missing = {
         for (final sign in written())
-          if (isArabic(sign.$1) &&
-              !fonts.any((font) => hasGlyph(font, sign.$1)))
-            named(sign),
+          if (isArabic(sign.$1) && !hasGlyph(font, sign.$1)) named(sign),
       };
-      expect(missing, isEmpty);
-    },
-    skip: arabic.isEmpty
-        ? 'No Arabic font in assets/fonts yet, so Arabic shows as boxes.'
-        : false,
-  );
+      expect(missing, isEmpty, reason: path);
+    }
+  });
 }

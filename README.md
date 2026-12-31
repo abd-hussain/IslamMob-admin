@@ -37,7 +37,7 @@ You need two Terminal windows. To go into a folder, type `cd ` (with a space), d
 
    This usual run needs the `.env` file: without it the server does not let the panel in. You don't make the database by hand: `create-admin` makes `islammob_dev` if it is missing, when PostgreSQL is running and your account may create databases (not yet tried on this Mac).
 
-3. **Arabic letters.** Without them, Arabic shows as empty boxes. Open [Noto Sans Arabic](https://fonts.google.com/noto/specimen/Noto+Sans+Arabic), press **Get font**, then **Download all**, and open the downloaded zip. Copy `NotoSansArabic-Regular.ttf` (in its `static` folder) and `OFL.txt` (its licence) into `IslamMob-admin/assets/fonts/`.
+3. **Arabic letters.** The panel includes Noto Sans Arabic in regular and bold, with its licence. No download or setup is needed.
 
 ### Every time
 
@@ -67,7 +67,7 @@ Before you add a real Quran copy by hand, copy what Firebase has to the server (
 
 This starts a separate, throwaway server for made-up files. It keeps everything in a folder called `IslamMob-trial` in your home folder, not in your development data. It needs Python 3.11 or newer, and internet the first time.
 
-**Status, 30 December 2026: not proven.** On 29 December, making the account and the backup worked on a throwaway database with settings typed by hand, but the server start was refused by the trial tool. Signing in was never tried. On 30 December nothing was allowed to run, and `bash scripts.sh practice` has never been run against the real server.
+**Status, 31 December 2026.** The practice server started, and sign-in and Arabic entry worked in Chrome. We did not run the full walkthrough.
 
 - **`.env` file:** not needed, so you can skip step 2 of "Only the first time". If `IslamMob-backend` has one, the practice command's own database, files folder and panel address win over it. Its other lines, such as the upload size limit, still apply.
 - **Database:** make nothing by hand. The command makes the `IslamMob-trial` folder, and the database file `trial_dev` appears in it by itself.
@@ -112,7 +112,7 @@ bash scripts.sh check   # analysis and build
 - No default environment. The panel stays blocked without `ENVIRONMENT` and `API`, or when the server's `/health` names another environment. It asks again before sign-in and before every change. Production and release builds need `https`.
 - The token is in memory only, for 8 hours. Reloading signs out.
 - Nothing loads from Google: `web/flutter_bootstrap.js`, and fonts from `assets/fonts/` (see its README). Start through `scripts.sh`: a bare `flutter run` has no letters.
-- A sign in the panel's own words must be in Roboto, or a browser shows a box (`test/letters_test.dart`).
+- The Hijri authorities’ Arabic names must be in both weights of Noto Sans Arabic. Other panel text must be in Roboto (`test/letters_test.dart`).
 - `config/dev.json` and `config/prod.json` hold addresses only, never keys: everything in a web app can be read by anyone.
 - Flutter 3.35.3 through fvm: always `fvm flutter`.
 - Branches: `dev` for development, `main` for production.
