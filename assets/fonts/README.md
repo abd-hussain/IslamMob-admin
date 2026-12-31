@@ -1,6 +1,8 @@
 # The panel's letters
 
-Flutter would fetch its fonts from Google. The panel loads the `.ttf` files in this folder instead.
+The panel loads its fonts from this folder before opening any page.
 
 - `Roboto-*.ttf`: copied here from your own Flutter by `./scripts.sh`. Not saved in git.
-- A font with `Arabic` in its name, such as `NotoSansArabic-Regular.ttf`: used for Arabic text. **None is here yet**, so Arabic shows as empty boxes.
+- `NotoSansArabic-Regular.ttf` and `NotoSansArabic-Bold.ttf` are bundled as `PanelArabic`, the shared theme's fallback for Arabic. No separate download is needed.
+
+Both files come from the [Noto project](https://github.com/notofonts/noto-fonts/tree/main/hinted/ttf/NotoSansArabic), version 2.009, copyright 2015–2021 Google LLC. Keep the [SIL Open Font License 1.1](OFL.txt) with them.

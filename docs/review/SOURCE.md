@@ -13,7 +13,7 @@ The tests need the originals, so they run in a full copy of the project, not in 
 
 For the reviewer:
 
-- **Read only. Don't run these commands on real data.** The real server start has not been tried.
+- **Read only. Don't run these commands on real data.** The Arabic check used a throwaway practice server.
 - Practice commands: the README's section "Practice run with made-up files", lines 62 to 89.
 - They rely on the setup and the "Every time" steps under "Open the panel".
 - The command is `practice` in `scripts.sh`; `practice-script.md` explains each step. Its tests are `test/practice_script_test.dart`.

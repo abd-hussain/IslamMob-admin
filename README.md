@@ -35,7 +35,7 @@ You need two Terminal windows. To go into a folder, type `cd ` (with a space), d
 
    The password needs at least 12 characters. Nothing shows while you type it.
 
-3. **Arabic letters.** Without them, Arabic shows as empty boxes. Open [Noto Sans Arabic](https://fonts.google.com/noto/specimen/Noto+Sans+Arabic), press **Get font**, then **Download all**, and open the downloaded zip. Copy `NotoSansArabic-Regular.ttf` (in its `static` folder) and `OFL.txt` (its licence) into `IslamMob-admin/assets/fonts/`.
+3. **Arabic letters.** The panel includes Noto Sans Arabic in regular and bold. No download or setup is needed.
 
 ### Every time
 
@@ -61,7 +61,7 @@ Before you add a real Quran copy by hand, copy what Firebase has to the server (
 
 ## Practice run with made-up files
 
-This starts a separate, throwaway server for made-up files. It keeps everything in a folder called `IslamMob-trial` in your home folder, not in your development data. **The command has been tested with a pretend server, not yet with the real one.** To be safe, first run `./scripts.sh backup` inside `IslamMob-backend`.
+This starts a separate, throwaway server for made-up files. It keeps everything in a folder called `IslamMob-trial` in your home folder, not in your development data. Server startup, sign-in and Arabic entry were checked in Chrome with the practice server. To be safe, first run `./scripts.sh backup` inside `IslamMob-backend`.
 
 Stop your usual server if it runs. If `IslamMob-trial` is still there from last time, put it in the Bin.
 

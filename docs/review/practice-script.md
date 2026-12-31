@@ -2,7 +2,7 @@
 
 `IslamMob-admin/scripts.sh`, whole and unchanged. `test/practice_script_copy_test.dart` fails if the block below differs from it by one byte.
 
-The command is `bash scripts.sh practice` (lines 30-47). **It has been tested with a stand-in backend, not yet against the real one.** Read only: don't run it on real data.
+The command is `bash scripts.sh practice` (lines 30-47). The Arabic check used this command with the real backend and a fresh practice database. Read only: don't run it on real data.
 
 ## What `practice` runs, in order
 
