@@ -47,6 +47,12 @@ class _QuranReviewPageState extends State<QuranReviewPage> {
   final _date = TextEditingController();
   final _note = TextEditingController();
   bool _pagesChecked = false;
+  bool _passRefused = false;
+
+  bool get _canPass =>
+      !_closed &&
+      !_passRefused &&
+      (_copy.pdfCount.manual ? _pagesChecked : _copy.startPageWarning == null);
 
   bool _busy = false;
   bool _closed = false;
@@ -73,7 +79,14 @@ class _QuranReviewPageState extends State<QuranReviewPage> {
     final date = _date.text.trim();
     final note = _note.text.trim();
     if (result == null) {
-      return _say('Choose Passed or Failed. Nothing was sent.');
+      return _say(
+        _canPass
+            ? 'Choose Passed or Failed. Nothing was sent.'
+            : 'Passed is off. You can still record Failed. Nothing was sent.',
+      );
+    }
+    if (result == 'passed' && !_canPass) {
+      return _say('Passed is off. Nothing was sent.');
     }
     final problem = dateProblem(date, DateTime.now()) ?? noteProblem(note);
     if (problem != null) return _say('$problem Nothing was sent.');
@@ -107,7 +120,9 @@ class _QuranReviewPageState extends State<QuranReviewPage> {
     }
     if (!mounted) return;
     if (before == null) return _gone();
-    if (!sameCopy(shown, before)) {
+    // The PDF reader can give a different count without an edit or revision.
+    if (!sameCopy(shown, before) ||
+        (review.result == 'passed' && before.pdfCount != shown.pdfCount)) {
       return _changedMeanwhile(before, 'Nothing was recorded.');
     }
 
@@ -191,6 +206,7 @@ class _QuranReviewPageState extends State<QuranReviewPage> {
       where: whereFor(widget.api.settings, copy.id),
       lines: [
         question,
+        if (!failed && copy.pdfCount.manual) copy.startPageWarning!,
         if (!failed && copy.state == CopyState.published)
           'It stays published: phones see no change.',
         if (failed && copy.state == CopyState.checked) 'It goes back to draft.',
@@ -213,6 +229,15 @@ class _QuranReviewPageState extends State<QuranReviewPage> {
     Review review,
   ) async {
     final status = error.status;
+    // A 409 can have several causes. Keep the server's reason and prevent
+    // resubmission even if the refresh fails or returns the same stale count.
+    if (mounted && status == 409 && review.result == 'passed') {
+      setState(() {
+        _passRefused = true;
+        _result = null;
+        _pagesChecked = false;
+      });
+    }
     if (status == 401 || widget.api.server.state != ServerState.same) {
       return _say(error.message);
     }
@@ -226,7 +251,9 @@ class _QuranReviewPageState extends State<QuranReviewPage> {
     }
     if (!mounted) return;
     if (after == null) return _gone(error.message);
-    if (sameCopy(shown, after)) return _say(error.message);
+    if (sameCopy(shown, after) && shown.pdfCount == after.pdfCount) {
+      return _say(error.message);
+    }
     // No answer, a server fault or an unreadable success.
     final mayHaveSaved = status == null || status < 300 || status >= 500;
     if (mayHaveSaved &&
@@ -249,8 +276,10 @@ class _QuranReviewPageState extends State<QuranReviewPage> {
   void _changedMeanwhile(QuranCopy now, String first) {
     if (!mounted) return;
     setState(() {
+      if (!sameCopy(_copy, now)) _passRefused = false;
       _copy = now;
       _pagesChecked = false;
+      if (_result == 'passed') _result = null;
       _closed = !now.canReview;
     });
     _say(
@@ -365,16 +394,25 @@ class _QuranReviewPageState extends State<QuranReviewPage> {
       Text('Juz start pages', style: theme.textTheme.titleMedium),
       PageListView('Juz', juzKeys, copy.juzPages),
       const Divider(),
+      if (copy.startPageWarning case final warning?) InfoNote(warning),
+      if (_passRefused)
+        const InfoNote(
+          'The server refused Passed. Reopen the copy and check it again.',
+        ),
       Align(
         alignment: Alignment.centerLeft,
         child: SegmentedButton<String>(
           emptySelectionAllowed: true,
           segments: [
             for (final result in ['passed', 'failed'])
-              ButtonSegment(value: result, label: Text(_word(result))),
+              ButtonSegment(
+                value: result,
+                label: Text(_word(result)),
+                enabled: result != 'passed' || _canPass,
+              ),
           ],
           selected: {?_result},
-          onSelectionChanged: _busy
+          onSelectionChanged: _busy || _closed
               ? null
               : (chosen) => setState(() => _result = chosen.firstOrNull),
         ),
@@ -418,12 +456,15 @@ class _QuranReviewPageState extends State<QuranReviewPage> {
         value: _pagesChecked,
         onChanged: _busy
             ? null
-            : (value) => setState(() => _pagesChecked = value ?? false),
+            : (value) => setState(() {
+                _pagesChecked = value ?? false;
+                if (!_canPass && _result == 'passed') _result = null;
+              }),
         controlAffinity: ListTileControlAffinity.leading,
         contentPadding: EdgeInsets.zero,
         title: const Text(
           'The surah and juz start pages were checked against the PDF, counting '
-          'its pages from 1.',
+          'its pages from 1. No page of the Quran is missing or repeated.',
         ),
       ),
       Align(

@@ -59,6 +59,10 @@ Before Hide or a `failed` review that would hide a copy, reload the list. Follow
 
 **Review:** you record the Islamic Reviewer's whole-copy check: `POST …/{id}/review` sends `revision`, `result`, `date`, `note` (no names). First check surah and juz starts, counting PDF pages from 1. Hide published copies first, except unreviewed imports.
 
+**Start pages past the end** (`IslamMob-backend/docs/api.md` section 5): the panel reads `pdf.page_count` on copies and `page_count` on PDF uploads. A start beyond the last PDF page is named on the copy, edit and review pages and blocks **Passed**; drafts and **Failed** remain available. The server refuses such a `passed` with 409, and the panel shows its reason. A missing or malformed count blocks **Passed** too. An explicit `null` warns and requires the manual check first (1 January). Never infer the length from the index. Confirm that no Quran page is missing or repeated.
+
+The server does not check pages again at publish. Publish and Republish name the problem when they ask once more, in their own words, and send nothing if the count changes meanwhile.
+
 **Withdraw a wrong copy**
 
 - After a failed review of a previously published copy, ask "[where] Is the Quran file or a page number wrong?" If yes, offer Withdraw immediately, even without a correction. Hiding alone leaves downloads on phones.

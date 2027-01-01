@@ -34,6 +34,7 @@ Map<String, Object?> copyJson(
   String? riwayah,
   int position = 1,
   String file = '1',
+  int? pageCount = 600,
   String? preview = 'a',
   Map<String, Object?>? review,
   String? replacedBy,
@@ -52,6 +53,7 @@ Map<String, Object?> copyJson(
     'pdf': {
       'url': 'https://elsewhere.example.org/copy.pdf',
       'size_bytes': 104857600,
+      'page_count': pageCount,
       'sha256': hash(file),
     },
     'preview_file': preview == null ? null : '${hash(preview)}.jpg',
@@ -145,6 +147,7 @@ class PretendServer {
       'name': '$sha256.$ending',
       'url': 'https://elsewhere.example.org/$sha256.$ending',
       'size_bytes': (request.body! as PickedFile).size,
+      if (ending == 'pdf') 'page_count': 600,
       'sha256': sha256,
     });
   }
@@ -239,6 +242,9 @@ class PretendServer {
       'pdf': {
         'url': 'https://elsewhere.example.org/copy.pdf',
         'size_bytes': 2048,
+        'page_count': old != null && old['pdf_file'] == sent['pdf_file']
+            ? (old['pdf'] as Map)['page_count']
+            : 600,
         'sha256': sha256,
       },
       'hidden': true,
@@ -269,6 +275,20 @@ class PretendServer {
     if (state == 'withdrawn') return reply(409, {'detail': 'Withdrawn'});
     if (state == 'published' && copy['review'] != null) {
       return reply(409, {'detail': 'Hide the copy before reviewing it again'});
+    }
+    // Only a `passed` review checks the start pages, and only with a count.
+    final pages = (copy['pdf'] as Map)['page_count'] as int?;
+    final starts = [
+      ...(copy['sorah_to_page_numbers']! as Map).values,
+      ...(copy['juz_to_page_numbers']! as Map).values,
+    ].cast<int>();
+    if (sent['result'] == 'passed' &&
+        pages != null &&
+        starts.any((page) => page > pages)) {
+      return reply(409, {
+        'detail':
+            'A start page is past the end of the PDF, which has $pages pages',
+      });
     }
     final next = <String, Object?>{
       ...copy,

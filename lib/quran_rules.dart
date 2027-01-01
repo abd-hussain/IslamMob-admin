@@ -111,7 +111,8 @@ int _brokenLine(String text) {
   return '\n'.allMatches(text.substring(0, at)).length + 1;
 }
 
-/// Either the pages, in the order of [keys], or what is wrong with the paste.
+/// A complete list can still be out of order. Keep the numbers for the PDF
+/// warning, but only allow saving when [problem] is null.
 typedef PageList = ({Map<String, int>? pages, String? problem});
 
 /// A pasted page list: one JSON object with exactly [keys], whole pages from 1
@@ -176,9 +177,11 @@ PageList readPages(String text, List<String> keys, String what) {
     final before = pages[keys[i - 1]]!;
     final page = pages[keys[i]]!;
     if (page < before) {
-      return wrong(
-        '"${keys[i]}" is on page $page, before "${keys[i - 1]}" on page '
-        '$before. Pages never go back.',
+      return (
+        pages: pages,
+        problem:
+            '"${keys[i]}" is on page $page, before "${keys[i - 1]}" on page '
+            '$before. Pages never go back.',
       );
     }
   }

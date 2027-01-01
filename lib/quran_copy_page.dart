@@ -188,6 +188,10 @@ class QuranCopyPage extends StatelessWidget {
               ],
             ),
             const SizedBox(height: 16),
+            if (copy.startPageWarning case final warning?) ...[
+              InfoNote(warning),
+              const SizedBox(height: 16),
+            ],
             _actions(context, copy, all, reload),
             const SizedBox(height: 24),
             Wrap(

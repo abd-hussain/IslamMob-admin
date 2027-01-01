@@ -5,6 +5,7 @@ library;
 import 'package:flutter/foundation.dart';
 
 import 'api.dart';
+import 'quran_page_check.dart';
 import 'settings.dart';
 
 enum CopyState {
@@ -39,6 +40,7 @@ class QuranCopy {
     required this.riwayah,
     required this.previewFile,
     required this.pdfFile,
+    required this.pdfCount,
     required this.sizeBytes,
     required this.sha256,
     required this.surahPages,
@@ -87,6 +89,7 @@ class QuranCopy {
         riwayah: riwayah == null || riwayah.trim().isEmpty ? null : riwayah,
         previewFile: previewFile,
         pdfFile: pdfFile,
+        pdfCount: readPdfCount(json['pdf']),
         sizeBytes: sizeBytes,
         sha256: sha256,
         surahPages: _pages(surahs),
@@ -120,6 +123,15 @@ class QuranCopy {
   /// Null only for a copy taken over from Firebase.
   final String? previewFile;
   final String pdfFile;
+  final PdfCount pdfCount;
+  String? get startPageWarning => pageWarning(pdfCount, surahPages, juzPages);
+  String? get publishWarning => publishPageWarning(
+    pdfCount,
+    surahPages,
+    juzPages,
+    publishedBefore: publishedAt != null,
+  );
+
   final int sizeBytes;
   final String sha256;
   final Map<String, int> surahPages;
