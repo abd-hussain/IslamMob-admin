@@ -8,6 +8,7 @@ import 'package:flutter/material.dart';
 
 import 'api.dart';
 import 'quran_copy.dart';
+import 'quran_page_check.dart';
 import 'quran_parts.dart';
 import 'quran_rules.dart';
 import 'server_check.dart';
@@ -70,6 +71,7 @@ class _QuranCopyFormState extends State<QuranCopyForm> {
   late String? _language = _saved?.language;
   late String? _previewFile = _saved?.previewFile;
   late String? _pdfFile = _saved?.pdfFile;
+  late PdfCount? _pdfCount = _saved?.pdfCount;
 
   final _uploading = <FileKind, PickedFile>{};
 
@@ -162,9 +164,9 @@ class _QuranCopyFormState extends State<QuranCopyForm> {
     if (_riwayahProblem != null) 'Riwayah',
     if (_previewFile == null) 'Preview picture',
     if (_pdfFile == null) 'Quran PDF',
-    if (readPages(_surahs.text, surahKeys, 'surah').pages == null)
+    if (readPages(_surahs.text, surahKeys, 'surah').problem != null)
       'Surah pages',
-    if (readPages(_juz.text, juzKeys, 'juz').pages == null) 'Juz pages',
+    if (readPages(_juz.text, juzKeys, 'juz').problem != null) 'Juz pages',
     if (_positionProblem != null) 'Position',
   ];
 
@@ -364,7 +366,11 @@ class _QuranCopyFormState extends State<QuranCopyForm> {
       follow(_juz, _written(old.juzPages), _written(now.juzPages));
       if (_language == old.language) _language = now.language;
       if (_previewFile == old.previewFile) _previewFile = now.previewFile;
-      if (_pdfFile == old.pdfFile) _pdfFile = now.pdfFile;
+      if (_pdfFile == old.pdfFile) {
+        _pdfFile = now.pdfFile;
+        _pdfCount = now.pdfCount;
+        if (old.pdfFile != now.pdfFile) _uploaded.remove(FileKind.pdf);
+      }
       _saved = now;
       _closed = _onlyRiwayah ? !now.canEditRiwayah : !now.canEdit;
     });
@@ -422,7 +428,12 @@ class _QuranCopyFormState extends State<QuranCopyForm> {
               name.endsWith('.pdf') == (kind == FileKind.pdf)) {
         if (!mounted) return;
         setState(() {
-          kind == FileKind.pdf ? _pdfFile = name : _previewFile = name;
+          if (kind == FileKind.pdf) {
+            _pdfFile = name;
+            _pdfCount = readPdfCount(answer);
+          } else {
+            _previewFile = name;
+          }
           _uploaded[kind] = '${file.name} · ${fileSize(file.size)}';
         });
       } else {
@@ -501,6 +512,7 @@ class _QuranCopyFormState extends State<QuranCopyForm> {
       'record the Islamic Reviewer\'s check again, then publish.',
     ),
     Text('ID: ${old.id} · ${languageName(old.language)}'),
+    if (old.startPageWarning case final warning?) InfoNote(warning),
     Text(
       old.name,
       style: theme.textTheme.titleMedium,
@@ -531,6 +543,9 @@ class _QuranCopyFormState extends State<QuranCopyForm> {
 
   List<Widget> _fields(ThemeData theme, QuranCopy? old) {
     final direction = _direction;
+    final surahs = readPages(_surahs.text, surahKeys, 'surah');
+    final juz = readPages(_juz.text, juzKeys, 'juz');
+    final count = _pdfCount;
     return [
       Text(
         old == null
@@ -591,6 +606,9 @@ class _QuranCopyFormState extends State<QuranCopyForm> {
       _riwayahField(),
       _file(theme, FileKind.preview, _previewFile),
       _file(theme, FileKind.pdf, _pdfFile),
+      if (count != null && !_uploading.containsKey(FileKind.pdf))
+        if (pageWarning(count, surahs.pages, juz.pages) case final warning?)
+          InfoNote(warning),
       const Text(
         'Start pages: paste one list for the surahs and one for the juz. Pages '
         'are those of the PDF, counted from 1.',
@@ -599,10 +617,10 @@ class _QuranCopyFormState extends State<QuranCopyForm> {
         'surahs',
         _surahs,
         surahKeys,
-        'surah',
+        surahs,
         'Surah pages: {"quranSorahName1": 1, … "quranSorahName114": …}',
       ),
-      _pageField('juz', _juz, juzKeys, 'juz', 'Juz pages: {"1": 1, … "30": …}'),
+      _pageField('juz', _juz, juzKeys, juz, 'Juz pages: {"1": 1, … "30": …}'),
       _field(
         'position',
         _position,
@@ -654,10 +672,9 @@ class _QuranCopyFormState extends State<QuranCopyForm> {
     String key,
     TextEditingController controller,
     List<String> keys,
-    String what,
+    PageList read,
     String label,
   ) {
-    final read = readPages(controller.text, keys, what);
     final pages = read.pages;
     return _field(
       key,
