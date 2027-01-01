@@ -276,6 +276,20 @@ class PretendServer {
     if (state == 'published' && copy['review'] != null) {
       return reply(409, {'detail': 'Hide the copy before reviewing it again'});
     }
+    // Only a `passed` review checks the start pages, and only with a count.
+    final pages = (copy['pdf'] as Map)['page_count'] as int?;
+    final starts = [
+      ...(copy['sorah_to_page_numbers']! as Map).values,
+      ...(copy['juz_to_page_numbers']! as Map).values,
+    ].cast<int>();
+    if (sent['result'] == 'passed' &&
+        pages != null &&
+        starts.any((page) => page > pages)) {
+      return reply(409, {
+        'detail':
+            'A start page is past the end of the PDF, which has $pages pages',
+      });
+    }
     final next = <String, Object?>{
       ...copy,
       'review': {

@@ -252,7 +252,7 @@ class _ActionPageState extends State<_ActionPage> {
       lines: [
         if (action.publishes)
           "Apps reading this server show it to everyone. File, pages and texts can never change; it can't be deleted.",
-        if (action.publishes) ?_copy.startPageWarning,
+        if (action.publishes) ?_copy.publishWarning,
         if (action == CopyAction.delete)
           'Removed for good; uploaded files stay.',
         if (action == CopyAction.move) ...[

@@ -19,6 +19,14 @@ void main() {
     expect(readPages(text('juz-pages.json'), juzKeys, 'juz').problem, isNull);
   });
 
+  test('the cut-off file uploads as a PDF that cannot be counted', () {
+    final pdf = text('TEST-ONLY-uncountable.pdf');
+    expect(FileKind.pdf.contentTypeOf(pdf.codeUnits), 'application/pdf');
+    expect(pdf, contains('TEST ONLY - not a Quran'));
+    // The server counts no file that lacks its end mark.
+    expect(pdf, isNot(contains('%%EOF')));
+  });
+
   test('the file is a whole PDF that says it is a test', () {
     final pdf = text('TEST-ONLY.pdf');
     expect(FileKind.pdf.contentTypeOf(pdf.codeUnits), 'application/pdf');

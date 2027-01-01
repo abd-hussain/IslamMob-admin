@@ -125,6 +125,12 @@ class QuranCopy {
   final String pdfFile;
   final PdfCount pdfCount;
   String? get startPageWarning => pageWarning(pdfCount, surahPages, juzPages);
+  String? get publishWarning => publishPageWarning(
+    pdfCount,
+    surahPages,
+    juzPages,
+    publishedBefore: publishedAt != null,
+  );
 
   final int sizeBytes;
   final String sha256;

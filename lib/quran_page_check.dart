@@ -8,22 +8,56 @@ PdfCount readPdfCount(Object? pdf) => switch (pdf) {
   _ => (pages: null, manual: false),
 };
 
-/// Report the first offending entry of each list in Quran order, even when
-/// the server returns the keys in a different order.
 String? pageWarning(
   PdfCount count,
   Map<String, int>? surahs,
   Map<String, int>? juz,
 ) {
-  final last = count.pages;
-  if (last == null) {
+  if (count.pages == null) {
     return count.manual
         ? 'Could not read the PDF page count. Open the PDF and check every '
               'start page by hand before ticking the review box.'
         : 'The server did not send a valid PDF page count. Passed is off. '
               'Reload. If this message stays, the server needs an update.';
   }
+  final past = _pastTheEnd(count.pages!, surahs, juz);
+  return past == null
+      ? null
+      : '$past Passed is off. Check the file and the start pages.';
+}
 
+/// The same problem, said in the Publish or Republish question. A copy that is
+/// already reviewed can still be published, so it does not speak of the review.
+String? publishPageWarning(
+  PdfCount count,
+  Map<String, int> surahs,
+  Map<String, int> juz, {
+  required bool publishedBefore,
+}) {
+  if (count.pages == null) {
+    return count.manual
+        ? 'Could not read the PDF page count, so the panel cannot check the '
+              'start pages. Publish only if each one was checked against the '
+              'PDF by hand.'
+        : 'The server did not send a valid PDF page count, so the panel cannot '
+              'check the start pages. Cancel and reload.';
+  }
+  final past = _pastTheEnd(count.pages!, surahs, juz);
+  if (past == null) return null;
+  // A copy that was published is never edited (`docs/api.md` section 5).
+  return publishedBefore
+      ? '$past Cancel. This copy cannot be edited: save a corrected copy, and '
+            'withdraw this one.'
+      : '$past Cancel, then correct the file or the start pages.';
+}
+
+/// The first offending entry of each list in Quran order, even when the server
+/// returns the keys in a different order. Null when every start is in the file.
+String? _pastTheEnd(
+  int last,
+  Map<String, int>? surahs,
+  Map<String, int>? juz,
+) {
   final errors = <String>[];
   for (var n = 1; n <= _names.length; n++) {
     final page = surahs?['quranSorahName$n'];
@@ -40,8 +74,7 @@ String? pageWarning(
     }
   }
   if (errors.isEmpty) return null;
-  return '${errors.join(' ')} The PDF ends on page $last. '
-      'Passed is off. Check the file and the start pages.';
+  return '${errors.join(' ')} The PDF ends on page $last.';
 }
 
 // English quranSorahName1–114 from the app's lib/l10n/arb/app_en.arb.

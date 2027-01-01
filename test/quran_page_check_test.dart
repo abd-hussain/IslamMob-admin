@@ -10,7 +10,9 @@ import 'quran_edit_test.dart' hide main;
 
 const lastSurah = 'Surah 114 (An-Nas) starts on page 601.';
 const unknown = 'Could not read the PDF page count';
-const refusal = 'A surah or juz starts after the last PDF page';
+// The server's own words, from `docs/api.md` section 5.
+const refusal =
+    'A start page is past the end of the PDF, which has 600 pages';
 
 Map<String, Object?> startsAt(int page, {int? count = 600}) =>
     copyJson('one', pageCount: count)
@@ -189,17 +191,31 @@ void main() {
     expect(server.sent('POST', '/review'), isEmpty);
   });
 
-  for (final refreshed in [true, false]) {
-    testWidgets('409 clears Passed and keeps the reason, refresh $refreshed', (
+  testWidgets('the server refuses by its own rule, and nothing is saved', (
+    tester,
+  ) async {
+    final server = serverWith([startsAt(601, count: 601)]);
+    await openReview(tester, server);
+    await judge(tester, 'Passed');
+    await record(tester);
+    // The file is counted differently while the panel asks.
+    server.hold([startsAt(601)]);
+    await yes(tester);
+    expectBlocked(tester);
+    expect(find.textContaining(refusal), findsOneWidget);
+    expect(find.textContaining(lastSurah), findsOneWidget);
+    expect(server.copies['one']!['review'], isNull);
+    expect(server.copies['one']!['revision'], 3);
+  });
+
+  for (final reading in ['changed', 'the same', 'unavailable']) {
+    testWidgets('409 clears Passed and keeps the reason, reading $reading', (
       tester,
     ) async {
       final server = serverWith([startsAt(601, count: 601)]);
       server.answers[review('one')] = () {
-        if (refreshed) {
-          server.hold([startsAt(601)]);
-        } else {
-          server.answers[list] = () => reply(503);
-        }
+        if (reading == 'changed') server.hold([startsAt(601)]);
+        if (reading == 'unavailable') server.answers[list] = () => reply(503);
         return reply(409, {'detail': refusal});
       };
       await openReview(tester, server);
@@ -208,7 +224,10 @@ void main() {
       await yes(tester);
       expectBlocked(tester);
       expect(find.textContaining(refusal), findsOneWidget);
-      if (refreshed) expect(find.textContaining(lastSurah), findsOneWidget);
+      expect(find.textContaining('server refused Passed'), findsOneWidget);
+      if (reading == 'changed') {
+        expect(find.textContaining(lastSurah), findsOneWidget);
+      }
       expect(typed(tester, 'note'), 'Keep this');
       expect(pagesTicked(tester), isFalse);
       expect(server.sent('POST', '/review'), hasLength(1));
@@ -222,6 +241,8 @@ void main() {
     Map<String, Object?> reviewed(int page, {int? count = 600}) =>
         startsAt(page, count: count)
           ..['state'] = state
+          // A hidden copy was published once; a checked one never was.
+          ..['published_at'] = state == 'hidden' ? '2026-12-28T12:05:00Z' : null
           ..['review'] = passed;
 
     Finder inDialog(String words) => find.descendant(
@@ -235,18 +256,57 @@ void main() {
       await press(tester, action);
     }
 
-    for (final (name, page, count, warning) in [
-      ('a page past the end', 601, 600, lastSurah),
-      ('an uncounted PDF', 600, null, unknown),
-    ]) {
-      testWidgets('$action confirmation warns about $name', (tester) async {
-        final server = serverWith([reviewed(page, count: count)]);
-        await ask(tester, server);
-        expect(inDialog(warning), findsOneWidget);
-        await press(tester, 'Cancel');
-        expect(server.sent('POST', '/publish'), isEmpty);
-      });
+    // A copy that was published cannot be edited, so the way out differs.
+    final way = state == 'checked'
+        ? 'Cancel, then correct the file or the start pages.'
+        : 'Cancel. This copy cannot be edited: save a corrected copy, and '
+              'withdraw this one.';
+
+    /// Publishing is not a review: the question never speaks of one.
+    void expectNoReviewWords() {
+      expect(inDialog('Passed'), findsNothing);
+      expect(inDialog('review box'), findsNothing);
     }
+
+    testWidgets('$action confirmation warns about a page past the end', (
+      tester,
+    ) async {
+      final server = serverWith([reviewed(601)]);
+      await ask(tester, server);
+      expect(
+        inDialog('$lastSurah The PDF ends on page 600. $way'),
+        findsOneWidget,
+      );
+      expectNoReviewWords();
+      await press(tester, 'Cancel');
+      expect(server.sent('POST', '/publish'), isEmpty);
+    });
+
+    testWidgets('$action confirmation warns about an uncounted PDF', (
+      tester,
+    ) async {
+      final server = serverWith([reviewed(600, count: null)]);
+      await ask(tester, server);
+      expect(inDialog(unknown), findsOneWidget);
+      expect(inDialog('checked against the PDF by hand'), findsOneWidget);
+      expectNoReviewWords();
+      // It warns and asks; it does not block.
+      await yes(tester);
+      expect(server.sent('POST', '/publish'), hasLength(1));
+    });
+
+    testWidgets('$action confirmation says when no count was sent', (
+      tester,
+    ) async {
+      final copy = reviewed(600);
+      (copy['pdf'] as Map).remove('page_count');
+      final server = serverWith([copy]);
+      await ask(tester, server);
+      expect(inDialog('Cancel and reload.'), findsOneWidget);
+      expectNoReviewWords();
+      await press(tester, 'Cancel');
+      expect(server.sent('POST', '/publish'), isEmpty);
+    });
 
     testWidgets('$action confirmation has no warning when pages fit', (
       tester,
