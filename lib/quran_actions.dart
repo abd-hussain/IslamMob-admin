@@ -252,6 +252,7 @@ class _ActionPageState extends State<_ActionPage> {
       lines: [
         if (action.publishes)
           "Apps reading this server show it to everyone. File, pages and texts can never change; it can't be deleted.",
+        if (action.publishes) ?_copy.startPageWarning,
         if (action == CopyAction.delete)
           'Removed for good; uploaded files stay.',
         if (action == CopyAction.move) ...[
@@ -303,6 +304,8 @@ class _ActionPageState extends State<_ActionPage> {
           'This copy changed or was removed. Go back and check it again.';
       return false;
     }
+    // The page count can differ at the same revision. Warnings use the new one.
+    _copy = current!;
     if (!same) {
       // A "yes" is kept, so that leaving still names a copy left to withdraw.
       _decisions.removeWhere((_, yes) => !yes);
@@ -321,6 +324,7 @@ class _ActionPageState extends State<_ActionPage> {
       final fresh = await _read();
       if (!mounted) return;
       if (!_refresh(fresh) && (_closed || !_quick)) return;
+      final shownCount = _copy.pdfCount;
       if (!await _confirm()) {
         if (mounted && _quick) Navigator.of(context).pop();
         return;
@@ -328,6 +332,10 @@ class _ActionPageState extends State<_ActionPage> {
       if (!mounted) return;
       final checked = await _read();
       if (!mounted || !_refresh(checked)) return;
+      if (action.publishes && _copy.pdfCount != shownCount) {
+        _message = 'The PDF page count changed. Check it before publishing.';
+        return;
+      }
       await _send();
     } on ApiError catch (error) {
       _message = error.message;

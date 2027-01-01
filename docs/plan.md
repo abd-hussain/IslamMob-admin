@@ -59,7 +59,7 @@ Before Hide or a `failed` review that would hide a copy, reload the list. Follow
 
 **Review:** you record the Islamic Reviewer's whole-copy check: `POST …/{id}/review` sends `revision`, `result`, `date`, `note` (no names). First check surah and juz starts, counting PDF pages from 1. Hide published copies first, except unreviewed imports.
 
-The panel reads `pdf.page_count` on copies and `page_count` on PDF uploads. **Not confirmed:** `IslamMob-backend/docs/api.md` does not name these yet; check them against it before this goes further. A start beyond the last PDF page blocks **Passed**. Drafts and **Failed** remain available. A missing or malformed count blocks **Passed** too. An explicit `null` warns and requires the manual check first (1 January). Never infer the length from the index. Confirm that no Quran page is missing or repeated.
+The panel reads `pdf.page_count` on copies and `page_count` on PDF uploads. **Not confirmed:** `IslamMob-backend/docs/api.md` does not name these yet; check them against it before this goes further. A start beyond the last PDF page blocks **Passed**. Drafts and **Failed** remain available. Publish and Republish repeat the warning when they ask once more, and send nothing if the count changes meanwhile. A missing or malformed count blocks **Passed** too. An explicit `null` warns and requires the manual check first (1 January). Never infer the length from the index. Confirm that no Quran page is missing or repeated.
 
 **Withdraw a wrong copy**
 

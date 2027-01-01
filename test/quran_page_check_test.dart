@@ -214,4 +214,74 @@ void main() {
       expect(server.sent('POST', '/review'), hasLength(1));
     });
   }
+
+  for (final (action, state) in [
+    ('Publish', 'checked'),
+    ('Republish', 'hidden'),
+  ]) {
+    Map<String, Object?> reviewed(int page, {int? count = 600}) =>
+        startsAt(page, count: count)
+          ..['state'] = state
+          ..['review'] = passed;
+
+    Finder inDialog(String words) => find.descendant(
+      of: find.byType(AlertDialog),
+      matching: find.textContaining(words),
+    );
+
+    Future<void> ask(WidgetTester tester, PretendServer server) async {
+      await open(tester, server);
+      await press(tester, 'Example Mushaf');
+      await press(tester, action);
+    }
+
+    for (final (name, page, count, warning) in [
+      ('a page past the end', 601, 600, lastSurah),
+      ('an uncounted PDF', 600, null, unknown),
+    ]) {
+      testWidgets('$action confirmation warns about $name', (tester) async {
+        final server = serverWith([reviewed(page, count: count)]);
+        await ask(tester, server);
+        expect(inDialog(warning), findsOneWidget);
+        await press(tester, 'Cancel');
+        expect(server.sent('POST', '/publish'), isEmpty);
+      });
+    }
+
+    testWidgets('$action confirmation has no warning when pages fit', (
+      tester,
+    ) async {
+      final server = serverWith([reviewed(600)]);
+      await ask(tester, server);
+      expect(inDialog('PDF ends on page'), findsNothing);
+      expect(inDialog('page count'), findsNothing);
+      await yes(tester);
+      expect(server.sent('POST', '/publish'), hasLength(1));
+    });
+
+    testWidgets('$action warns from the fresh count, not the shown one', (
+      tester,
+    ) async {
+      final server = serverWith([reviewed(601, count: 601)]);
+      await open(tester, server);
+      await press(tester, 'Example Mushaf');
+      server.hold([reviewed(601)]);
+      await press(tester, action);
+      expect(inDialog(lastSurah), findsOneWidget);
+    });
+
+    testWidgets('$action sends nothing if the count changes after asking', (
+      tester,
+    ) async {
+      final server = serverWith([reviewed(601, count: 601)]);
+      await ask(tester, server);
+      expect(inDialog(lastSurah), findsNothing);
+      server.hold([reviewed(601)]);
+      await yes(tester);
+      expect(server.sent('POST', '/publish'), isEmpty);
+      expect(find.textContaining('page count changed'), findsOneWidget);
+      await press(tester, 'Try again');
+      expect(inDialog(lastSurah), findsOneWidget);
+    });
+  }
 }
