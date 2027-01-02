@@ -56,3 +56,70 @@ ThemeData panelTheme() {
     ),
   );
 }
+
+/// The new look's colours and control sizes, for the review page. Other pages
+/// take it when they get the new look.
+ThemeData reviewTheme(ThemeData panel) {
+  const teal = Color(0xFF0B5C60);
+  const ink = Color(0xFF14292B);
+  const muted = Color(0xFF47595B);
+  const line = Color(0xFFDCE3E4);
+  const page = Color(0xFFF5F6F7);
+  final corners = BorderRadius.circular(16);
+  final shape = RoundedRectangleBorder(borderRadius: corners);
+  final text = panel.textTheme.apply(bodyColor: ink, displayColor: ink);
+  final button = text.titleMedium!.copyWith(fontWeight: FontWeight.bold);
+  return panel.copyWith(
+    scaffoldBackgroundColor: page,
+    colorScheme: panel.colorScheme.copyWith(
+      primary: teal,
+      onPrimary: Colors.white,
+      onSurface: ink,
+      onSurfaceVariant: muted,
+      secondaryContainer: const Color(0xFFDDEBEB),
+      outlineVariant: line,
+      error: const Color(0xFF8A3B12),
+      errorContainer: const Color(0xFFFBEBDD),
+    ),
+    textTheme: text.copyWith(
+      titleLarge: text.titleLarge!.copyWith(fontWeight: FontWeight.bold),
+    ),
+    appBarTheme: panel.appBarTheme.copyWith(
+      titleTextStyle: button.copyWith(fontSize: 20),
+      iconTheme: const IconThemeData(color: teal),
+    ),
+    cardTheme: panel.cardTheme.copyWith(margin: EdgeInsets.zero, shape: shape),
+    inputDecorationTheme: panel.inputDecorationTheme.copyWith(
+      border: OutlineInputBorder(borderRadius: corners),
+      helperStyle: text.bodyMedium!.copyWith(color: muted),
+    ),
+    outlinedButtonTheme: OutlinedButtonThemeData(
+      style: OutlinedButton.styleFrom(
+        shape: shape,
+        side: const BorderSide(color: teal, width: 2),
+        minimumSize: const Size(64, 48),
+        textStyle: button,
+      ),
+    ),
+    filledButtonTheme: FilledButtonThemeData(
+      style: FilledButton.styleFrom(
+        shape: shape,
+        minimumSize: const Size(64, 56),
+        textStyle: button.copyWith(fontSize: 18),
+      ),
+    ),
+    segmentedButtonTheme: SegmentedButtonThemeData(
+      style: SegmentedButton.styleFrom(
+        shape: shape,
+        side: const BorderSide(color: line, width: 2),
+        foregroundColor: ink,
+        selectedForegroundColor: Colors.white,
+        selectedBackgroundColor: teal,
+        disabledBackgroundColor: page,
+        disabledForegroundColor: muted,
+        padding: const EdgeInsets.symmetric(vertical: 14, horizontal: 4),
+        textStyle: button.copyWith(fontSize: 17),
+      ),
+    ),
+  );
+}

@@ -134,6 +134,46 @@ void main() {
     expectBlocked(tester);
   });
 
+  testWidgets('opening Edit from the warning protects unfinished reviews', (
+    tester,
+  ) async {
+    final server = serverWith([startsAt(601)]);
+    await openReview(tester, server);
+    expect(
+      find.text('1 start page is past the end of the file'),
+      findsOneWidget,
+    );
+    expect(find.byIcon(Icons.lock_outline), findsOneWidget);
+    await type(tester, 'note', 'Check the last page');
+    await press(tester, 'Edit this copy');
+    await press(tester, 'Stay');
+    expect(typed(tester, 'note'), 'Check the last page');
+    await press(tester, 'Edit this copy');
+    await yes(tester);
+    expect(typed(tester, 'surahs'), contains('601'));
+    expect(server.sent('POST', '/review'), isEmpty);
+    expect(server.saved, isEmpty);
+  });
+
+  testWidgets('a tick alone is asked about before leaving', (tester) async {
+    await openReview(tester, serverWith([startsAt(601)]));
+    await tickWhole(tester);
+    await press(tester, 'Edit this copy');
+    expect(find.text('Stay'), findsOneWidget);
+  });
+
+  for (final state in ['hidden', 'published']) {
+    testWidgets('a $state copy with bad pages offers no edit', (tester) async {
+      await openReview(
+        tester,
+        serverWith([copyJson('one', state: state, pageCount: 599)]),
+      );
+      expectBlocked(tester);
+      expect(find.text('Edit this copy'), findsNothing);
+      expect(find.textContaining('All start pages are inside'), findsNothing);
+    });
+  }
+
   testWidgets('a missing count stays blocked after checking the box', (
     tester,
   ) async {
@@ -161,6 +201,7 @@ void main() {
     expectBlocked(tester);
     await tick(tester);
     await press(tester, 'Passed');
+    await tickWhole(tester);
     await record(tester);
     expect(
       find.descendant(
@@ -187,6 +228,7 @@ void main() {
     expectBlocked(tester);
     expect(find.textContaining(lastSurah), findsOneWidget);
     expect(pagesTicked(tester), isFalse);
+    expect(wholeTicked(tester), isFalse);
     expect(find.text('Record Passed'), findsNothing);
     expect(server.sent('POST', '/review'), isEmpty);
   });
@@ -230,6 +272,7 @@ void main() {
       }
       expect(typed(tester, 'note'), 'Keep this');
       expect(pagesTicked(tester), isFalse);
+      expect(wholeTicked(tester), isFalse);
       expect(server.sent('POST', '/review'), hasLength(1));
     });
   }

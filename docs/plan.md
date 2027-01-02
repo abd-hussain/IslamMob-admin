@@ -57,9 +57,9 @@ Before Hide or a `failed` review that would hide a copy, reload the list. Follow
 - New ID: unused, 3–40 of `a-z 0-9 _ -`, starting with letter or digit.
 - Editing anything but `position` removes the review.
 
-**Review:** you record the Islamic Reviewer's whole-copy check: `POST …/{id}/review` sends `revision`, `result`, `date`, `note` (no names). First check surah and juz starts, counting PDF pages from 1. Hide published copies first, except unreviewed imports.
+**Review** records the Islamic Reviewer's check of the whole copy. Every `POST …/{id}/review` sends `revision`, `result`, `date`, `note` (no names) and `no_page_missing_or_repeated`, the tick "No page of the Quran is missing or repeated". **Passed** requires both this tick and the surah and juz start page check, counting PDF pages from 1. **Failed** sends the new tick as `true` or `false` as selected. Hide published copies first, except unreviewed imports.
 
-**Start pages past the end** (`IslamMob-backend/docs/api.md` section 5): the panel reads `pdf.page_count` on copies and `page_count` on PDF uploads. A start beyond the last PDF page is named on the copy, edit and review pages and blocks **Passed**; drafts and **Failed** remain available. The server refuses such a `passed` with 409, and the panel shows its reason. A missing or malformed count blocks **Passed** too. An explicit `null` warns and requires the manual check first (1 January). Never infer the length from the index. Confirm that no Quran page is missing or repeated.
+**Start pages past the end** (`IslamMob-backend/docs/api.md` section 5): the panel reads `pdf.page_count` on copies and `page_count` on PDF uploads. A start beyond the last PDF page is named on the copy, edit and review pages and blocks **Passed**; drafts and **Failed** remain available. The server refuses such a `passed` with 409, and the panel shows its reason. A missing or malformed count blocks **Passed** too. An explicit `null` warns and requires the manual check first (1 January). Never infer the length from the index.
 
 The server does not check pages again at publish. Publish and Republish name the problem when they ask once more, in their own words, and send nothing if the count changes meanwhile.
 

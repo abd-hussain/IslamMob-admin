@@ -75,6 +75,7 @@ Future<void> open(
   PretendServer server, {
   PanelSettings settings = development,
   Size size = const Size(1280, 3000),
+  void Function(Uri)? openTab,
 }) async {
   next = null;
   asked.clear();
@@ -94,7 +95,7 @@ Future<void> open(
           icon: Icons.menu_book,
           builder: (context, api) => QuranCopiesPage(
             api,
-            openTab: (_) {},
+            openTab: openTab ?? (_) {},
             pickFile: (accept) async {
               asked.add(accept);
               return next;
@@ -195,12 +196,22 @@ Future<void> judge(
   String date = '2026-01-05',
   String note = '',
   bool pages = true,
+  bool? whole,
 }) async {
   await press(tester, result);
   await type(tester, 'date', date);
   await type(tester, 'note', note);
   if (pages) await tap(tester, find.byKey(const Key('pages-checked')));
+  // "No page is missing or repeated" goes with the pages unless said otherwise.
+  if ((whole ?? pages) && !wholeTicked(tester)) await tickWhole(tester);
 }
+
+Future<void> tickWhole(WidgetTester tester) =>
+    tap(tester, find.byKey(const Key('no-page-missing')));
+
+bool wholeTicked(WidgetTester tester) => tester
+    .widget<CheckboxListTile>(find.byKey(const Key('no-page-missing')))
+    .value!;
 
 Future<void> record(WidgetTester tester) =>
     tap(tester, find.byKey(const Key('record')));
@@ -838,6 +849,83 @@ void main() {
   });
 
   group('recording a review', () {
+    testWidgets('shows the selected Arabic copy and opens only its server PDF', (
+      tester,
+    ) async {
+      const name = 'نسخة المراجعة';
+      const description = 'وصف الطبعة';
+      const riwayah = 'رواية ورش عن نافع';
+      final copy = copyJson(
+        'review_42',
+        name: name,
+        description: description,
+        language: 'ar',
+        riwayah: riwayah,
+        file: '2',
+        pageCount: 637,
+      )..['revision'] = 17;
+      final opened = <Uri>[];
+      await open(
+        tester,
+        serverWith([copy]),
+        size: const Size(1280, 800),
+        openTab: opened.add,
+      );
+      await press(tester, name);
+      await press(tester, 'Record the review');
+
+      for (final text in [name, description, riwayah]) {
+        expect(
+          tester.widget<Text>(find.text(text)).textDirection,
+          TextDirection.rtl,
+        );
+      }
+      expect(
+        Directionality.of(tester.element(find.text('ID'))),
+        TextDirection.ltr,
+      );
+      // The environment stays on screen.
+      expect(find.text('DEVELOPMENT'), findsOneWidget);
+      expect(find.text('review_42'), findsOneWidget);
+      expect(find.text('Arabic'), findsOneWidget);
+      expect(find.text('Draft, revision 17'), findsOneWidget);
+      expect(find.text('637 pages'), findsOneWidget);
+      expect(find.text('Print'), findsOneWidget);
+      expect(find.text('Check the printed edition in the PDF.'), findsOneWidget);
+      expect(find.text('Start pages'), findsOneWidget);
+      expect(find.text('Result of the check'), findsOneWidget);
+      expect(find.textContaining('All start pages are inside'), findsOneWidget);
+      expect(find.text('Edit this copy'), findsNothing);
+      expect(
+        tester.widget<Image>(find.byType(Image)).semanticLabel,
+        'Preview of review_42',
+      );
+      await press(tester, 'Open the PDF');
+      expect(opened, [development.url('/v1/files/${'2' * 64}.pdf')]);
+    });
+
+    testWidgets('narrow review shows missing facts and keeps Failed usable', (
+      tester,
+    ) async {
+      final server = serverWith([
+        copyJson('one', description: '', preview: null, pageCount: null),
+      ]);
+      await openReview(tester, server);
+      tester.view.physicalSize = const Size(390, 844);
+      await tester.pumpAndSettle();
+      expect(find.text('No preview'), findsOneWidget);
+      expect(find.text('No description'), findsOneWidget);
+      expect(find.text('Page count unknown'), findsOneWidget);
+      expect(find.byIcon(Icons.lock_outline), findsOneWidget);
+      await judge(tester, 'Failed', pages: false);
+      await record(tester);
+      await yes(tester);
+      expect(
+        find.text('Recorded for one: Failed on 2026-01-05.'),
+        findsOneWidget,
+      );
+    });
+
     testWidgets('chooses no result for the founder', (tester) async {
       final server = serverWith([copyJson('one')]);
       await openReview(tester, server);
@@ -868,7 +956,14 @@ void main() {
       testWidgets('$what is named, and nothing is sent', (tester) async {
         final server = serverWith([copyJson('one')]);
         await openReview(tester, server);
-        await judge(tester, 'Passed', date: date, note: note, pages: pages);
+        await judge(
+          tester,
+          'Passed',
+          date: date,
+          note: note,
+          pages: pages,
+          whole: true,
+        );
         server.requests.clear();
 
         await record(tester);
@@ -876,6 +971,57 @@ void main() {
         expect(server.requests, isEmpty);
         expect(find.textContaining(says), findsWidgets);
         expect(find.textContaining('Nothing was sent.'), findsOneWidget);
+      });
+    }
+
+    testWidgets('Passed needs the missing-or-repeated tick of its own', (
+      tester,
+    ) async {
+      final server = serverWith([copyJson('one')]);
+      await openReview(tester, server);
+      expect(
+        find.text('No page of the Quran is missing or repeated'),
+        findsOneWidget,
+      );
+      expect(wholeTicked(tester), isFalse);
+      await judge(tester, 'Passed', whole: false);
+      server.requests.clear();
+
+      await record(tester);
+
+      expect(server.requests, isEmpty);
+      expect(
+        find.textContaining(
+          'confirm that no page of the Quran is missing or repeated. '
+          'Nothing was sent.',
+        ),
+        findsOneWidget,
+      );
+
+      await tickWhole(tester);
+      await record(tester);
+      await yes(tester);
+      expect(
+        server.sent('POST', '/review').single,
+        containsPair('no_page_missing_or_repeated', true),
+      );
+    });
+
+    for (final ticked in [true, false]) {
+      testWidgets('Failed sends the tick as it stands: $ticked', (
+        tester,
+      ) async {
+        final server = serverWith([copyJson('one')]);
+        await openReview(tester, server);
+        await judge(tester, 'Failed', pages: !ticked, whole: ticked);
+
+        await record(tester);
+        await yes(tester);
+
+        expect(
+          server.sent('POST', '/review').single,
+          containsPair('no_page_missing_or_repeated', ticked),
+        );
       });
     }
 
@@ -902,6 +1048,7 @@ void main() {
           'result': 'passed',
           'date': '2026-01-05',
           'note': 'Checked all',
+          'no_page_missing_or_repeated': true,
         },
       ]);
       expect(
@@ -919,7 +1066,7 @@ void main() {
       expect(find.text('Passed on 2026-01-05'), findsOneWidget);
     });
 
-    testWidgets('passes without nothing but a result, a day and the tick', (
+    testWidgets('Failed can be recorded with both boxes unticked', (
       tester,
     ) async {
       final server = serverWith([copyJson('one')]);
@@ -931,6 +1078,10 @@ void main() {
       await yes(tester);
 
       expect(server.copies['one']!['state'], 'draft');
+      expect(
+        server.sent('POST', '/review').single,
+        containsPair('no_page_missing_or_repeated', false),
+      );
       // Never published: no phone has it.
       expect(find.textContaining('must be withdrawn'), findsNothing);
     });
@@ -1080,6 +1231,7 @@ void main() {
       expect(find.text('Another name'), findsOneWidget);
       expect(typed(tester, 'note'), 'Kept');
       expect(pagesTicked(tester), isFalse);
+      expect(wholeTicked(tester), isFalse);
     });
 
     testWidgets('nor is a copy added again under the same ID and revision', (
@@ -1096,6 +1248,7 @@ void main() {
       expect(server.routes, ['GET /health', list]);
       expect(find.textContaining('changed meanwhile'), findsOneWidget);
       expect(pagesTicked(tester), isFalse);
+      expect(wholeTicked(tester), isFalse);
     });
 
     testWidgets('a 409 reloads, and shows the reason when nothing changed', (
@@ -1154,6 +1307,7 @@ void main() {
       expect(typed(tester, 'note'), 'Kept');
       expect(typed(tester, 'date'), '2026-01-05');
       expect(pagesTicked(tester), isTrue);
+      expect(wholeTicked(tester), isTrue);
       await record(tester);
       await yes(tester);
       expect(server.copies['one']!['state'], 'checked');
