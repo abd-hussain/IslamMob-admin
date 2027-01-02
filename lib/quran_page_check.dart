@@ -16,7 +16,7 @@ String? pageWarning(
   if (count.pages == null) {
     return count.manual
         ? 'Could not read the PDF page count. Open the PDF and check every '
-              'start page by hand before ticking the review box.'
+              'start page by hand before ticking the start pages box.'
         : 'The server did not send a valid PDF page count. Passed is off. '
               'Reload. If this message stays, the server needs an update.';
   }

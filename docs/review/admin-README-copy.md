@@ -90,7 +90,7 @@ When window 1 says `Application startup complete`, start window 2 as usual, open
 3. Press **Quran copies** on the left, then **Add a copy**. Write the ID `trial_copy` and any name and description. Choose **Arabic**, any harmless picture, and the PDF `docs/trial/TEST-ONLY.pdf`. Open `docs/trial/surah-pages.json` and `juz-pages.json` in TextEdit and paste each into its box. Position `1`. Press **Save as draft**. The page of the new copy opens.
 4. On that page:
    - Press **Open the PDF**, then come back to the panel.
-   - Press **Record the review**. Choose **Passed**, write today's date as year-month-day, tick the box and press **Record the result**. It asks once more: press **Record Passed**. Then press **Back to the copy**.
+   - Press **Record the review**. Choose **Passed**, write today's date as year-month-day, tick both boxes and press **Record the result**. It asks once more: press **Record Passed**. Then press **Back to the copy**.
    - Press **Publish**, and **Publish** again when it asks. Then press **Back**.
    - Press **Withdraw a wrong copy**, choose **No replacement** and press **Continue**. It asks once more: press **Withdraw trial_copy**. Then press **Back**.
 5. **Server off:** press the arrow at the top left to see the list. Press Ctrl+C in window 1, then **Reload** in the panel. It should say there is no answer.

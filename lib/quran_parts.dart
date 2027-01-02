@@ -87,7 +87,7 @@ class LeaveGuard extends StatelessWidget {
   Widget build(BuildContext context) {
     return PopScope<Object?>(
       canPop: !busy && !dirty,
-      onPopInvokedWithResult: (didPop, _) async {
+      onPopInvokedWithResult: (didPop, result) async {
         if (didPop || busy) return;
         final leave = await askToConfirm(
           context,
@@ -98,7 +98,7 @@ class LeaveGuard extends StatelessWidget {
           yes: 'Leave',
           no: 'Stay',
         );
-        if (leave && context.mounted) Navigator.of(context).pop();
+        if (leave && context.mounted) Navigator.of(context).pop(result);
       },
       child: child,
     );

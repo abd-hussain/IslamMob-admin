@@ -19,6 +19,12 @@ const _unreadable = 'The panel cannot read the server\'s answer.';
 
 String _word(String result) => result == 'passed' ? 'Passed' : 'Failed';
 
+String _pageCount(int? pages) => switch (pages) {
+  null => 'Page count unknown',
+  1 => '1 page',
+  _ => '$pages pages',
+};
+
 class QuranReviewPage extends StatefulWidget {
   const QuranReviewPage({
     super.key,
@@ -47,6 +53,7 @@ class _QuranReviewPageState extends State<QuranReviewPage> {
   final _date = TextEditingController();
   final _note = TextEditingController();
   bool _pagesChecked = false;
+  bool _noPageMissingOrRepeated = false;
   bool _passRefused = false;
 
   bool get _canPass =>
@@ -96,6 +103,12 @@ class _QuranReviewPageState extends State<QuranReviewPage> {
         'Nothing was sent.',
       );
     }
+    if (result == 'passed' && !_noPageMissingOrRepeated) {
+      return _say(
+        'To record Passed, confirm that no page of the Quran is missing or '
+        'repeated. Nothing was sent.',
+      );
+    }
 
     setState(() => _busy = true);
     try {
@@ -107,6 +120,7 @@ class _QuranReviewPageState extends State<QuranReviewPage> {
 
   Future<void> _send(Review review) async {
     final shown = _copy;
+    final noPageMissingOrRepeated = _noPageMissingOrRepeated;
     // Read first: the question below depends on what the copy and the withdrawn
     // ones are now.
     final QuranCopy? before;
@@ -162,6 +176,7 @@ class _QuranReviewPageState extends State<QuranReviewPage> {
           'result': review.result,
           'date': review.date,
           'note': review.note,
+          'no_page_missing_or_repeated': noPageMissingOrRepeated,
         },
       );
       _done(QuranCopy.fromJson(answer));
@@ -236,6 +251,7 @@ class _QuranReviewPageState extends State<QuranReviewPage> {
         _passRefused = true;
         _result = null;
         _pagesChecked = false;
+        _noPageMissingOrRepeated = false;
       });
     }
     if (status == 401 || widget.api.server.state != ServerState.same) {
@@ -279,6 +295,7 @@ class _QuranReviewPageState extends State<QuranReviewPage> {
       if (!sameCopy(_copy, now)) _passRefused = false;
       _copy = now;
       _pagesChecked = false;
+      _noPageMissingOrRepeated = false;
       if (_result == 'passed') _result = null;
       _closed = !now.canReview;
     });
@@ -301,20 +318,183 @@ class _QuranReviewPageState extends State<QuranReviewPage> {
       busy: _busy,
       dirty:
           recorded == null &&
-          (_result != null || _date.text.isNotEmpty || _note.text.isNotEmpty),
+          (_result != null ||
+              _pagesChecked ||
+              _noPageMissingOrRepeated ||
+              _date.text.isNotEmpty ||
+              _note.text.isNotEmpty),
       where: whereFor(widget.api.settings, _copy.id),
       child: Scaffold(
         appBar: AppBar(
-          title: const Text('IslamMob Admin · Record a review'),
+          title: const Text('Record a review'),
           actions: [SignOutButton(widget.api)],
         ),
         body: SingleChildScrollView(
-          padding: const EdgeInsets.all(24),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            spacing: 16,
-            children: recorded == null ? _form() : _recordedView(recorded),
+          padding: const EdgeInsets.fromLTRB(16, 14, 16, 56),
+          child: Center(
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 800),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                spacing: 12,
+                children: recorded == null ? _form() : _recordedView(recorded),
+              ),
+            ),
           ),
+        ),
+      ),
+    );
+  }
+
+  Widget _panel(List<Widget> children) => Card(
+    child: Padding(
+      padding: const EdgeInsets.all(16),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        spacing: 12,
+        children: children,
+      ),
+    ),
+  );
+
+  Widget _heading(String text) => Padding(
+    padding: const EdgeInsets.fromLTRB(4, 14, 4, 0),
+    child: Semantics(
+      header: true,
+      child: Text(text, style: Theme.of(context).textTheme.titleLarge),
+    ),
+  );
+
+  Widget _copyDetails() {
+    final theme = Theme.of(context);
+    final copy = _copy;
+    final url = fileUrl(widget.api.settings, copy.pdfFile);
+    final muted = theme.textTheme.bodyLarge!.copyWith(
+      color: theme.colorScheme.onSurfaceVariant,
+    );
+    TableRow fact(String label, Widget value) => TableRow(
+      children: [
+        Padding(
+          padding: const EdgeInsets.only(right: 16, bottom: 2),
+          child: Text(label, style: muted),
+        ),
+        DefaultTextStyle(style: theme.textTheme.titleMedium!, child: value),
+      ],
+    );
+
+    return _panel([
+      Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Container(
+            decoration: BoxDecoration(
+              color: theme.colorScheme.secondaryContainer,
+              borderRadius: BorderRadius.circular(8),
+            ),
+            clipBehavior: Clip.antiAlias,
+            child: CopyPreview(
+              settings: widget.api.settings,
+              copy: copy,
+              all: _all,
+              width: 68,
+              height: 96,
+            ),
+          ),
+          const SizedBox(width: 14),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              spacing: 4,
+              children: [
+                Text(
+                  copy.name,
+                  style: theme.textTheme.titleLarge,
+                  textDirection: directionFor(copy, copy.name),
+                  textAlign: TextAlign.left,
+                ),
+                Text(
+                  copy.description.isEmpty ? 'No description' : copy.description,
+                  style: muted,
+                  textDirection: directionFor(copy, copy.description),
+                  textAlign: TextAlign.left,
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+      Table(
+        columnWidths: const {0: IntrinsicColumnWidth()},
+        children: [
+          fact('ID', Text(copy.id)),
+          fact('Language', Text(languageName(copy.language))),
+          fact('State', Text('${copy.state.label}, revision ${copy.revision}')),
+          // The server has no field for the printed edition.
+          fact('Print', const Text('Check the printed edition in the PDF.')),
+          fact('Riwayah', riwayahText(copy)),
+          fact('PDF', Text(_pageCount(copy.pdfCount.pages))),
+        ],
+      ),
+      if (copy.riwayah == null)
+        const Text(
+          'Entering a riwayah later removes this review. If you know '
+          'it, enter it first.',
+        ),
+      if (url != null && isServed(copy.pdfFile, _all))
+        OutlinedButton.icon(
+          onPressed: () => widget.openTab(url),
+          icon: const Icon(Icons.open_in_new, size: 22),
+          label: const Text('Open the PDF'),
+        )
+      else
+        const Text('The server does not give this PDF.'),
+    ]);
+  }
+
+  Widget _warning(String title, String warning) {
+    final theme = Theme.of(context);
+    return Semantics(
+      liveRegion: true,
+      child: Container(
+        padding: const EdgeInsets.all(16),
+        decoration: BoxDecoration(
+          color: theme.colorScheme.errorContainer,
+          borderRadius: BorderRadius.circular(16),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          spacing: 12,
+          children: [
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Icon(
+                  Icons.warning_amber_rounded,
+                  color: theme.colorScheme.error,
+                  size: 26,
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Text(
+                    title,
+                    style: theme.textTheme.titleLarge!.copyWith(
+                      fontSize: 20,
+                      color: theme.colorScheme.error,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+            Text(warning, style: theme.textTheme.bodyLarge),
+            if (_copy.canEdit && _copy.pdfCount.pages != null && !_closed)
+              OutlinedButton(
+                // Goes through LeaveGuard, then the copy page opens the editor.
+                onPressed: _busy
+                    ? null
+                    : () => Navigator.of(context).maybePop(_copy),
+                child: const Text('Edit this copy'),
+              ),
+          ],
         ),
       ),
     );
@@ -323,123 +503,102 @@ class _QuranReviewPageState extends State<QuranReviewPage> {
   List<Widget> _form() {
     final theme = Theme.of(context);
     final copy = _copy;
-    final url = fileUrl(widget.api.settings, copy.pdfFile);
+    final last = copy.pdfCount.pages;
+    final starts = [
+      for (final key in surahKeys) copy.surahPages[key],
+      for (final key in juzKeys) copy.juzPages[key],
+    ];
+    final past = last == null
+        ? 0
+        : starts.where((page) => page != null && page > last).length;
+    final warningTitle = switch (past) {
+      0 => 'This file\'s page count is not known',
+      1 => '1 start page is past the end of the file',
+      _ => '$past start pages are past the end of the file',
+    };
+    final muted = theme.textTheme.bodyLarge!.copyWith(
+      color: theme.colorScheme.onSurfaceVariant,
+    );
     return [
-      const Text(
+      Text(
         'Record the Islamic Reviewer\'s check of the whole copy: ID, texts, '
         'language, print, riwayah, preview, PDF and start pages.',
+        style: muted,
       ),
-      Wrap(
-        spacing: 32,
-        runSpacing: 16,
-        children: [
-          CopyPreview(
-            settings: widget.api.settings,
-            copy: copy,
-            all: _all,
-            width: 160,
-            height: 220,
-          ),
-          SizedBox(
-            width: 640,
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              spacing: 8,
-              children: [
-                Text(
-                  copy.name,
-                  style: theme.textTheme.headlineSmall,
-                  textDirection: directionFor(copy, copy.name),
-                ),
-                Text(
-                  copy.description.isEmpty
-                      ? 'No description'
-                      : copy.description,
-                  textDirection: directionFor(copy, copy.description),
-                ),
-                Text(
-                  'ID: ${copy.id} · ${languageName(copy.language)} · '
-                  '${copy.state.label} · revision ${copy.revision}',
-                ),
-                Wrap(
-                  spacing: 8,
-                  children: [const Text('Riwayah:'), riwayahText(copy)],
-                ),
-                if (copy.riwayah == null)
-                  const Text(
-                    'Entering a riwayah later removes this review. If you know '
-                    'it, enter it first.',
-                  ),
-                if (url != null && isServed(copy.pdfFile, _all))
-                  Align(
-                    alignment: Alignment.centerLeft,
-                    child: OutlinedButton.icon(
-                      onPressed: () => widget.openTab(url),
-                      icon: const Icon(Icons.open_in_new),
-                      label: const Text('Open the PDF'),
-                    ),
-                  )
-                else
-                  const Text('The server does not give this PDF.'),
-              ],
-            ),
-          ),
-        ],
-      ),
+      _copyDetails(),
+      _heading('Start pages'),
       Text(
-        'Surah start pages (PDF pages, from 1)',
-        style: theme.textTheme.titleMedium,
+        'Pages of the PDF, counted from 1. A page inside the file can still '
+        'be wrong.',
+        style: muted,
       ),
-      PageListView('Surah', surahKeys, copy.surahPages),
-      Text('Juz start pages', style: theme.textTheme.titleMedium),
-      PageListView('Juz', juzKeys, copy.juzPages),
-      const Divider(),
-      if (copy.startPageWarning case final warning?) InfoNote(warning),
+      if (copy.startPageWarning case final warning?)
+        _warning(warningTitle, warning)
+      else if (starts.every((page) => page != null && page > 0))
+        Text('All start pages are inside the file (${_pageCount(last)}).'),
+      _panel([
+        Text('Surah start pages', style: theme.textTheme.titleMedium),
+        PageListView('Surah', surahKeys, copy.surahPages),
+        const Divider(),
+        Text('Juz start pages', style: theme.textTheme.titleMedium),
+        PageListView('Juz', juzKeys, copy.juzPages),
+      ]),
+      _heading('Result of the check'),
+      _resultPanel(warningTitle),
+    ];
+  }
+
+  Widget _resultPanel(String warningTitle) {
+    final theme = Theme.of(context);
+    final error = TextStyle(color: theme.colorScheme.error);
+    final locked = _busy || _closed;
+    return _panel([
+      SegmentedButton<String>(
+        expandedInsets: EdgeInsets.zero,
+        emptySelectionAllowed: true,
+        segments: [
+          ButtonSegment(
+            value: 'passed',
+            label: const Text('Passed'),
+            enabled: _canPass,
+            icon: _canPass ? null : const Icon(Icons.lock_outline, size: 20),
+          ),
+          const ButtonSegment(value: 'failed', label: Text('Failed')),
+        ],
+        selected: {?_result},
+        onSelectionChanged: locked
+            ? null
+            : (chosen) => setState(() => _result = chosen.firstOrNull),
+      ),
       if (_passRefused)
         const InfoNote(
           'The server refused Passed. Reopen the copy and check it again.',
+        )
+      else if (!_canPass && !_closed)
+        Text(
+          _copy.pdfCount.manual
+              ? 'Check the start pages by hand and tick their box to turn '
+                    'Passed on.'
+              : _copy.pdfCount.pages == null
+              ? 'Passed needs a valid page count from the server.'
+              : 'Passed is off: $warningTitle.',
+          style: error,
         ),
-      Align(
-        alignment: Alignment.centerLeft,
-        child: SegmentedButton<String>(
-          emptySelectionAllowed: true,
-          segments: [
-            for (final result in ['passed', 'failed'])
-              ButtonSegment(
-                value: result,
-                label: Text(_word(result)),
-                enabled: result != 'passed' || _canPass,
-              ),
-          ],
-          selected: {?_result},
-          onSelectionChanged: _busy || _closed
-              ? null
-              : (chosen) => setState(() => _result = chosen.firstOrNull),
+      TextField(
+        key: const Key('date'),
+        controller: _date,
+        enabled: !locked,
+        onChanged: (_) => setState(() {}),
+        decoration: const InputDecoration(
+          labelText: 'Day of the check',
+          hintText: 'YYYY-MM-DD',
+          helperText: 'Year-month-day',
         ),
-      ),
-      Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          SizedBox(
-            width: 300,
-            child: TextField(
-              key: const Key('date'),
-              controller: _date,
-              enabled: !_busy,
-              onChanged: (_) => setState(() {}),
-              decoration: const InputDecoration(
-                labelText: 'Day of the check',
-                hintText: '2026-12-28',
-                helperText: 'Year-month-day',
-              ),
-            ),
-          ),
-        ],
       ),
       TextField(
         key: const Key('note'),
         controller: _note,
-        enabled: !_busy,
+        enabled: !locked,
         minLines: 2,
         maxLines: 6,
         textDirection: directionOf(_note.text),
@@ -447,14 +606,16 @@ class _QuranReviewPageState extends State<QuranReviewPage> {
         decoration: InputDecoration(
           labelText: 'Note (may stay empty)',
           helperText: 'Write no names of people.',
+          helperMaxLines: 2,
           counterText: '${lengthOf(_note.text)} / $noteLength',
           errorText: noteProblem(_note.text.trim()),
+          errorMaxLines: 3,
         ),
       ),
       CheckboxListTile(
         key: const Key('pages-checked'),
         value: _pagesChecked,
-        onChanged: _busy
+        onChanged: locked
             ? null
             : (value) => setState(() {
                 _pagesChecked = value ?? false;
@@ -464,20 +625,28 @@ class _QuranReviewPageState extends State<QuranReviewPage> {
         contentPadding: EdgeInsets.zero,
         title: const Text(
           'The surah and juz start pages were checked against the PDF, counting '
-          'its pages from 1. No page of the Quran is missing or repeated.',
+          'its pages from 1.',
         ),
       ),
-      Align(
-        alignment: Alignment.centerLeft,
-        child: FilledButton(
-          key: const Key('record'),
-          onPressed: _busy || _closed ? null : _record,
-          child: Text(_busy ? 'Recording…' : 'Record the result'),
-        ),
+      CheckboxListTile(
+        key: const Key('no-page-missing'),
+        value: _noPageMissingOrRepeated,
+        onChanged: locked
+            ? null
+            : (value) =>
+                  setState(() => _noPageMissingOrRepeated = value ?? false),
+        controlAffinity: ListTileControlAffinity.leading,
+        contentPadding: EdgeInsets.zero,
+        title: const Text('No page of the Quran is missing or repeated'),
+      ),
+      FilledButton(
+        key: const Key('record'),
+        onPressed: locked ? null : _record,
+        child: Text(_busy ? 'Recording…' : 'Record the result'),
       ),
       if (_message case final message?)
-        Text(message, style: TextStyle(color: theme.colorScheme.error)),
-    ];
+        Semantics(liveRegion: true, child: Text(message, style: error)),
+    ]);
   }
 
   List<Widget> _recordedView(QuranCopy copy) {

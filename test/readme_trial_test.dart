@@ -179,6 +179,7 @@ void main() {
     final today = DateTime.now().toUtc().toIso8601String().substring(0, 10);
     await type('date', today);
     await tap(find.byKey(const Key('pages-checked')));
+    await tap(find.byKey(const Key('no-page-missing')));
     await press('Record the result');
     await confirm('Record Passed');
     await press('Back to the copy');

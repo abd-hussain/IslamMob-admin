@@ -12,6 +12,7 @@ import 'quran_parts.dart';
 import 'quran_review.dart';
 import 'sign_in.dart';
 import 'states.dart';
+import 'theme.dart';
 import 'transport.dart';
 
 class QuranCopyPage extends StatelessWidget {
@@ -59,17 +60,26 @@ class QuranCopyPage extends StatelessWidget {
     List<QuranCopy> all,
     VoidCallback reload,
   ) async {
-    await Navigator.of(context).push(
-      MaterialPageRoute<void>(
-        builder: (_) => QuranReviewPage(
-          api: api,
-          copy: copy,
-          all: all,
-          openTab: openTab,
+    // A copy comes back when "Edit this copy" was pressed on a warning.
+    final toEdit = await Navigator.of(context).push(
+      MaterialPageRoute<QuranCopy>(
+        builder: (context) => Theme(
+          data: reviewTheme(Theme.of(context)),
+          child: QuranReviewPage(
+            api: api,
+            copy: copy,
+            all: all,
+            openTab: openTab,
+          ),
         ),
       ),
     );
-    if (context.mounted) reload();
+    if (!context.mounted) return;
+    if (toEdit != null && toEdit.canEdit) {
+      await _edit(context, toEdit, all, reload);
+    } else {
+      reload();
+    }
   }
 
   /// What can be done with this copy, and why something cannot.
